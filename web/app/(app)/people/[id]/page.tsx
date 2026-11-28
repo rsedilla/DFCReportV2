@@ -158,9 +158,12 @@ function PersonDetail() {
   // and 0469); never on your own page, never for
   // a Network root, and for somebody leading a Cell the page says what to resolve first.
   const mayArchive = !own && !readOnly && holdsWide(me.data, 'people.manage_lifecycle');
-  // Merge, the Admin's alone (section 3, decision 0408); the API decides what it refuses.
-  const mayMerge = holdsWholeChurch(me.data, 'people.merge');
   const isRoot = pathEntries.length === 1 && pathEntries[0].network_root === true;
+  // Merge, the Admin's, and a Network Admin's in their Network on a record they may change or a
+  // Network root's (section 3, decisions 0408 and 0519); the API decides what it refuses.
+  const mayMerge =
+    holdsWholeChurch(me.data, 'people.merge') ||
+    (holdsNetwork(me.data, 'people.merge') !== null && (!readOnly || isRoot));
   const leads = cells.data?.leads ?? [];
 
   // **The Admin's page is three views** (decision 0462): what the person is, what can be done
@@ -431,11 +434,11 @@ function PersonDetail() {
                     This record
                   </h2>
                   <div className="mt-1.5">
-                    {/* The Admin's way to a merge, on any page but their own (decision 0408). */}
+                    {/* The way to a merge, on any page but the merger's own (decisions 0408, 0519). */}
                     {mayMerge ? (
                       <ActionRow
                         title="Is this person recorded twice?"
-                        description="Only the Admin can merge two records of one person. It cannot be undone."
+                        description="Only an administrator can merge two records of one person. It cannot be undone."
                       >
                         <Link href={`/people/${id}/merge`} className={cn(buttonClasses('secondary'))}>
                           Merge a duplicate

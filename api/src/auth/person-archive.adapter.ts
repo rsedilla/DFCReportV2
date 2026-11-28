@@ -4,7 +4,7 @@ import { AccountAccessService } from './account-access.service';
 import { TokensService } from './tokens.service';
 
 import type { Db } from '../database/database.module';
-import type { Database } from '../database/schema';
+import type { AccountRole, Database } from '../database/schema';
 import type { ArchiveAccountsPort } from '../people/person-archive.ports';
 import type { Transaction } from 'kysely';
 
@@ -63,6 +63,17 @@ export class PersonArchiveAccountsAdapter implements ArchiveAccountsPort {
       .where('account_roles.revoked_at', 'is', null)
       .executeTakeFirst();
     return held !== undefined;
+  }
+
+  async heldRolesWithin(executor: Transaction<Database>, personId: string): Promise<AccountRole[]> {
+    const rows = await executor
+      .selectFrom('accounts')
+      .innerJoin('account_roles', 'account_roles.account_id', 'accounts.id')
+      .select('account_roles.role')
+      .where('accounts.person_id', '=', personId)
+      .where('account_roles.revoked_at', 'is', null)
+      .execute();
+    return rows.map((row) => row.role);
   }
 
   async disableWithin(

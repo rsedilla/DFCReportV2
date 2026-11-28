@@ -86,14 +86,15 @@ export function grantCoversNothing(
   }
 
   // The Network Admin role carries the two account capabilities and archiving across one
-  // Network (decision 0469). A role default and not a grant, and no other role holds any of
-  // the three at `NETWORK`.
+  // Network (decision 0469), and merging (decision 0519). A role default and not a grant, and
+  // no other role holds any of the four at `NETWORK`.
   if (
     source === 'role' &&
     scopeType === ScopeType.Network &&
     (capability === Capability.AccountsManage ||
       capability === Capability.RolesManage ||
-      capability === Capability.PeopleManageLifecycle)
+      capability === Capability.PeopleManageLifecycle ||
+      capability === Capability.PeopleMerge)
   ) {
     return false;
   }

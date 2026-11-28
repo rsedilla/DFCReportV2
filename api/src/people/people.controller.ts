@@ -501,7 +501,8 @@ export class PeopleController {
   /**
    * What merging `duplicate_id` into this record would be refused for, now (decision 0408).
    * The merge screen reads it before offering the button; the merge asks the same again
-   * after locking both records. `people.merge` is Admin-only at Whole Church (section 3).
+   * after locking both records. `people.merge` is the Admin's at Whole Church and a Network
+   * Admin's across their own Network (section 3, decision 0519).
    */
   @Get(':id/merge-preview')
   @RequiresCapability(Capability.PeopleMerge, { kind: 'person', from: 'params.id' })
@@ -510,7 +511,8 @@ export class PeopleController {
     @Query() query: MergePreviewDto,
     @CurrentActor() actor: Actor,
   ): Promise<Record<string, unknown>> {
-    return this.merges.preview(id, query.duplicate_id, actor);
+    const limits = await this.mergeLimits(actor, query.duplicate_id);
+    return this.merges.preview(id, query.duplicate_id, actor, limits);
   }
 
   /** Join `duplicate_id` into this record (SKILL.md section 3, decision 0408). */
@@ -523,12 +525,41 @@ export class PeopleController {
     @CurrentActor() actor: Actor,
     @CurrentIdempotency() claim: CurrentClaim,
   ): Promise<Record<string, unknown>> {
+    const limits = await this.mergeLimits(actor, body.duplicate_id);
     return this.merges.merge(
       id,
       { duplicateId: body.duplicate_id, reason: body.reason },
       actor,
       claim,
+      limits,
     );
+  }
+
+  /**
+   * The guard checks the record kept; a Network Admin's duplicate is checked here, against the
+   * same grant (decision 0519). One outside their Network, or in none, is refused as anybody
+   * outside their scope is, whatever it is (decision 0390), so the answer says nothing of where
+   * it is or whether it exists.
+   */
+  private async mergeLimits(
+    actor: Actor,
+    duplicateId: string,
+  ): Promise<{ withinNetwork: boolean }> {
+    const network = await this.authorization.wideReachOf(actor, Capability.PeopleMerge);
+    if (typeof network !== 'string') {
+      return { withinNetwork: false };
+    }
+    if (
+      !(await this.authorization.covers(actor, Capability.PeopleMerge, {
+        kind: 'person',
+        personId: duplicateId,
+      }))
+    ) {
+      throw new ScopeDeniedError('This person is outside your scope.', {
+        field: 'duplicate_id',
+      });
+    }
+    return { withinNetwork: true };
   }
 
   /** Restore an archived Person to `CURRENT`, and nothing else (decision 0397, point 9). */

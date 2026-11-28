@@ -130,6 +130,9 @@ Chosen by the owner the same way, from screenshots of the real report beside tod
     church total and in no branch, and the rows would stop adding up to it. Chosen by the owner,
     on the recommendation.
 
+*Changed 2026-11-29: the Admin is no longer the only one who merges. A Network Admin merges
+inside their own Network, within limits (decision 0519).*
+
 Decision 0408, indexed in [CLAUDE.md](../../CLAUDE.md) and amended into [SKILL.md](../../SKILL.md)
 Section 3.
 
