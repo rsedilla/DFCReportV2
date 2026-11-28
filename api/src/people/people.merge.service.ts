@@ -45,7 +45,7 @@ export interface MergeRefusal {
     | 'IN_THE_SCHOOL'
     | 'EQUIPPING_ACCOUNT'
     | 'DUPLICATE_ACCOUNT'
-    | 'KEPT_ACCOUNT';
+    | 'KEPT_READ_ONLY';
   message: string;
 }
 
@@ -473,13 +473,16 @@ export class PeopleMergeService {
       }
       const keptAssignment = await this.hierarchy.openAssignmentOf(executor, kept.id);
       const keptIsRoot = keptAssignment !== null && keptAssignment.leaderId === null;
+      // The records a Network Admin reads and never changes (section 7, decision 0519).
       if (
-        keptRoles.includes('NETWORK_ADMIN') ||
-        (!keptIsRoot && keptRoles.some((role) => role === 'ADMIN' || role === 'SENIOR_PASTOR'))
+        keptIsRoot ||
+        keptRoles.some(
+          (role) => role === 'ADMIN' || role === 'SENIOR_PASTOR' || role === 'NETWORK_ADMIN',
+        )
       ) {
         refusals.push({
-          code: 'KEPT_ACCOUNT',
-          message: `${keptName} is an administrator's or a Senior Pastor's record. Only the Admin merges into it.`,
+          code: 'KEPT_READ_ONLY',
+          message: `${keptName} is a Network root's, an administrator's or a Senior Pastor's record. Only the Admin merges into it.`,
         });
       }
     }

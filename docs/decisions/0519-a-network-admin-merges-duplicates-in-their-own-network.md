@@ -21,22 +21,28 @@ duplicate's account and a Network Admin disables only Leader accounts (decision 
 
 **4. No Network Admin record on either side**, their own included.
 
-**5. The record kept holds no Admin or Senior Pastor account** (owner, "No, refuse it"), since a
-Network Admin reads those records and never changes them (decision 0469, point 7), and a merge
-gives the record kept the duplicate's history and may copy a birthday or mobile number into it.
-**A Network root's record may be kept**, as the Admin may keep one (decision 0408, point 7),
-whatever account the root holds: the owner was told before ruling that this exception would stand
-unless they said otherwise, and did not.
+**5. The record kept is no Network root's and holds no Admin or Senior Pastor account** (owner,
+"No, refuse it", and on the root, "No"), since a Network Admin reads those records and never
+changes them (decision 0469, point 7; `SKILL.md` §7), and a merge gives the record kept the
+duplicate's history and may copy a birthday or mobile number into it. A root's record is refused
+with or without an account. The Admin may still keep one (decision 0408, point 7). A first
+version of this ruling let a Network Admin keep a root's record; `architecture-guardian` found it
+contradicted §7, and the owner refused it the same day.
 
-**6. Every other refusal is the Admin's** (decision 0408): a duplicate who pastors anyone, leads
+**6. These limits show as the merge's other refusals do** (owner, "Red box"): listed in the
+preview, and a merge made anyway answers `INVARIANT_VIOLATION` (409), where §7's other narrowings
+of a Network Admin answer `SCOPE_DENIED`. The merge screen then says what stops the merge before
+anything is pressed. A duplicate outside their Network is still `SCOPE_DENIED` (point 2).
+
+**7. Every other refusal is the Admin's** (decision 0408): a duplicate who pastors anyone, leads
 a Cell or is a Network root, a record kept that is archived, a record already merged away or
 that has absorbed another, the actor's own record as the duplicate, and a Registrar account's
 record on either side.
 
-**7. Nobody is told, and the Audit Log is as it was.** Each merge is one `person.merged` entry
+**8. Nobody is told, and the Audit Log is as it was.** Each merge is one `person.merged` entry
 naming who merged and why, whoever merged.
 
-**8. The screens are the Admin's.** The person page offers *Merge a duplicate* to a Network Admin
+**9. The screens are the Admin's.** The person page offers *Merge a duplicate* to a Network Admin
 on a record of their Network they may change, and the merge screen is the Admin's, saying what
 is refused and why. The person page's line reads *Only an administrator can merge two records of
 one person. It cannot be undone.*, true of both.

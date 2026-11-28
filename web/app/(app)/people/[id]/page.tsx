@@ -159,11 +159,12 @@ function PersonDetail() {
   // a Network root, and for somebody leading a Cell the page says what to resolve first.
   const mayArchive = !own && !readOnly && holdsWide(me.data, 'people.manage_lifecycle');
   const isRoot = pathEntries.length === 1 && pathEntries[0].network_root === true;
-  // Merge, the Admin's, and a Network Admin's in their Network on a record they may change or a
-  // Network root's (section 3, decisions 0408 and 0519); the API decides what it refuses.
+  // Merge, the Admin's, and a Network Admin's in their Network on a record they may change
+  // (section 3, decisions 0408 and 0519); the API decides what it refuses. Not on a Network
+  // Admin's own page, their own record being refused on either side; the Admin may keep theirs.
   const mayMerge =
     holdsWholeChurch(me.data, 'people.merge') ||
-    (holdsNetwork(me.data, 'people.merge') !== null && (!readOnly || isRoot));
+    (!own && holdsNetwork(me.data, 'people.merge') !== null && !readOnly);
   const leads = cells.data?.leads ?? [];
 
   // **The Admin's page is three views** (decision 0462): what the person is, what can be done
@@ -434,7 +435,7 @@ function PersonDetail() {
                     This record
                   </h2>
                   <div className="mt-1.5">
-                    {/* The way to a merge, on any page but the merger's own (decisions 0408, 0519). */}
+                    {/* The way to a merge (decisions 0408, 0519). */}
                     {mayMerge ? (
                       <ActionRow
                         title="Is this person recorded twice?"

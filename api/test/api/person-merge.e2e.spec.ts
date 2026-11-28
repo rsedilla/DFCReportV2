@@ -848,21 +848,64 @@ describe('Person Merge (section 3, decision 0408)', () => {
         const pablo = await inTreeAdmin();
 
         const shown = await preview(mensAdmin, pablo, juanAgain).expect(200);
-        expect(codes(shown.body)).toEqual(['KEPT_ACCOUNT']);
+        expect(codes(shown.body)).toEqual(['KEPT_READ_ONLY']);
         const refused = await by(mensAdmin, pablo, juanAgain).expect(409);
         expect(refused.body.error.code).toBe('INVARIANT_VIOLATION');
       });
 
-      it('lets a Network root be kept, whatever account the root holds', async () => {
+      it('refuses a record kept that holds a Senior Pastor account and is no root', async () => {
+        const pablo = await createPerson(db, {
+          firstName: 'Pablo',
+          lastName: 'Reyes',
+          network: 'MENS',
+        });
+        await assignTo(db, pablo.id, mark.id);
+        nameSeniorPastors(app, [pablo.id]);
+        await createAccount(app, db, {
+          person: pablo,
+          roles: ['SENIOR_PASTOR'],
+          seniorPastorSlot: 1,
+        });
+
+        const shown = await preview(mensAdmin, pablo, juanAgain).expect(200);
+        expect(codes(shown.body)).toEqual(['KEPT_READ_ONLY']);
+      });
+
+      it('answers NOT_FOUND for a Registrar account’s record on either side (decision 0499)', async () => {
+        const rita = await createPerson(db, { firstName: 'Rita', lastName: 'Sy', network: 'MENS' });
+        await createAccount(app, db, { person: rita, roles: ['REGISTRAR'] });
+
+        const asDuplicate = await preview(mensAdmin, juan, rita).expect(404);
+        expect(asDuplicate.body.error.code).toBe('NOT_FOUND');
+        const asKept = await preview(mensAdmin, rita, juanAgain).expect(404);
+        expect(asKept.body.error.code).toBe('NOT_FOUND');
+        await by(mensAdmin, juan, rita).expect(404);
+      });
+
+      it('refuses a Network root as the record kept, with or without an account', async () => {
+        const bare = await preview(mensAdmin, raymond, juanAgain).expect(200);
+        expect(codes(bare.body)).toEqual(['KEPT_READ_ONLY']);
+        const refused = await by(mensAdmin, raymond, juanAgain).expect(409);
+        expect(refused.body.error.code).toBe('INVARIANT_VIOLATION');
+
         nameSeniorPastors(app, [raymond.id]);
         await createAccount(app, db, {
           person: raymond,
           roles: ['SENIOR_PASTOR'],
           seniorPastorSlot: 1,
         });
+        const withAccount = await preview(mensAdmin, raymond, juanAgain).expect(200);
+        expect(codes(withAccount.body)).toEqual(['KEPT_READ_ONLY']);
 
-        const shown = await preview(mensAdmin, raymond, juanAgain).expect(200);
-        expect(shown.body.refusals).toEqual([]);
+        // The Admin may keep a root's record (decision 0408, point 7).
+        const admins = await preview(admin, raymond, juanAgain).expect(200);
+        expect(admins.body.refusals).toEqual([]);
+        const row = await db
+          .selectFrom('persons')
+          .select('merged_into_id')
+          .where('id', '=', juanAgain.id)
+          .executeTakeFirstOrThrow();
+        expect(row.merged_into_id).toBeNull();
       });
 
       it('refuses a Network Admin’s record on either side, its own included', async () => {
@@ -878,7 +921,9 @@ describe('Person Merge (section 3, decision 0408)', () => {
         const other = await preview(mensAdmin, juan, nico).expect(200);
         expect(codes(other.body)).toEqual(['DUPLICATE_ACCOUNT']);
         const kept = await preview(mensAdmin, nico, juanAgain).expect(200);
-        expect(codes(kept.body)).toEqual(['KEPT_ACCOUNT']);
+        expect(codes(kept.body)).toEqual(['KEPT_READ_ONLY']);
+        const ownKept = await preview(mensAdmin, mensAdminPerson, juanAgain).expect(200);
+        expect(codes(ownKept.body)).toEqual(['KEPT_READ_ONLY']);
       });
     });
   });

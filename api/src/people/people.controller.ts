@@ -511,7 +511,7 @@ export class PeopleController {
     @Query() query: MergePreviewDto,
     @CurrentActor() actor: Actor,
   ): Promise<Record<string, unknown>> {
-    const limits = await this.mergeLimits(actor, query.duplicate_id);
+    const limits = await this.mergeLimits(actor, id, query.duplicate_id);
     return this.merges.preview(id, query.duplicate_id, actor, limits);
   }
 
@@ -525,7 +525,7 @@ export class PeopleController {
     @CurrentActor() actor: Actor,
     @CurrentIdempotency() claim: CurrentClaim,
   ): Promise<Record<string, unknown>> {
-    const limits = await this.mergeLimits(actor, body.duplicate_id);
+    const limits = await this.mergeLimits(actor, id, body.duplicate_id);
     return this.merges.merge(
       id,
       { duplicateId: body.duplicate_id, reason: body.reason },
@@ -540,11 +540,17 @@ export class PeopleController {
    * same grant (decision 0519). One outside their Network, or in none, is refused as anybody
    * outside their scope is, whatever it is (decision 0390), so the answer says nothing of where
    * it is or whether it exists.
+   *
+   * A Registrar account's record answers `NOT_FOUND` to anybody not holding `ADMIN`, on either
+   * side, as it does on its own page (decision 0499, point 13).
    */
   private async mergeLimits(
     actor: Actor,
+    keptId: string,
     duplicateId: string,
   ): Promise<{ withinNetwork: boolean }> {
+    await this.assertEquippingRecordOpensForAdmin(actor, keptId);
+    await this.assertEquippingRecordOpensForAdmin(actor, duplicateId);
     const network = await this.authorization.wideReachOf(actor, Capability.PeopleMerge);
     if (typeof network !== 'string') {
       return { withinNetwork: false };
