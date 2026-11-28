@@ -542,7 +542,8 @@ export class PeopleController {
    * it is or whether it exists.
    *
    * A Registrar account's record answers `NOT_FOUND` to anybody not holding `ADMIN`, on either
-   * side, as it does on its own page (decision 0499, point 13).
+   * side, as it does on its own page (decision 0499, point 13), and only once scope admits it, so
+   * a Registrar outside a Network Admin's Network is refused as anybody outside it is.
    */
   private async mergeLimits(
     actor: Actor,
@@ -550,9 +551,9 @@ export class PeopleController {
     duplicateId: string,
   ): Promise<{ withinNetwork: boolean }> {
     await this.assertEquippingRecordOpensForAdmin(actor, keptId);
-    await this.assertEquippingRecordOpensForAdmin(actor, duplicateId);
     const network = await this.authorization.wideReachOf(actor, Capability.PeopleMerge);
     if (typeof network !== 'string') {
+      await this.assertEquippingRecordOpensForAdmin(actor, duplicateId);
       return { withinNetwork: false };
     }
     if (
@@ -565,6 +566,7 @@ export class PeopleController {
         field: 'duplicate_id',
       });
     }
+    await this.assertEquippingRecordOpensForAdmin(actor, duplicateId);
     return { withinNetwork: true };
   }
 

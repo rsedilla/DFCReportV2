@@ -882,6 +882,20 @@ describe('Person Merge (section 3, decision 0408)', () => {
         await by(mensAdmin, juan, rita).expect(404);
       });
 
+      it('refuses a Registrar record in the other Network as anybody outside its scope', async () => {
+        const rosa = await createPerson(db, {
+          firstName: 'Rosa',
+          lastName: 'Go',
+          network: 'WOMENS',
+        });
+        await createAccount(app, db, { person: rosa, roles: ['REGISTRAR'] });
+
+        const shown = await preview(mensAdmin, juan, rosa).expect(403);
+        const missing = await preview(mensAdmin, juan, randomUUID()).expect(403);
+        expect(shown.body.error).toEqual(missing.body.error);
+        await by(mensAdmin, juan, rosa).expect(403);
+      });
+
       it('refuses a Network root as the record kept, with or without an account', async () => {
         const bare = await preview(mensAdmin, raymond, juanAgain).expect(200);
         expect(codes(bare.body)).toEqual(['KEPT_READ_ONLY']);

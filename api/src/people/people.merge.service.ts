@@ -456,10 +456,8 @@ export class PeopleMergeService {
 
     // **A Network Admin's limits** (owner rulings of 2026-11-29, decision 0519). The merge
     // disables the duplicate's account, and a Network Admin disables only a Leader's (decision
-    // 0470). Neither record may be a Network Admin's. The record kept may not be an Admin's or a
-    // Senior Pastor's, which they read and never change (decision 0469, point 7), unless it is a
-    // Network root's, which the owner let them keep whatever account it holds. A Registrar's is
-    // refused above, to everyone.
+    // 0470). The record kept may not be one they read and never change (section 7). A
+    // Registrar's is refused above, to everyone.
     if (limits.withinNetwork) {
       const [duplicateRoles, keptRoles] = await Promise.all([
         accounts.heldRolesWithin(executor, duplicate.id),

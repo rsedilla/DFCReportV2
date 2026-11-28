@@ -36,14 +36,15 @@ anything is pressed. A duplicate outside their Network is still `SCOPE_DENIED` (
 
 **7. Every other refusal is the Admin's** (decision 0408): a duplicate who pastors anyone, leads
 a Cell or is a Network root, a record kept that is archived, a record already merged away or
-that has absorbed another, the actor's own record as the duplicate, and a Registrar account's
-record on either side.
+that has absorbed another, and the actor's own record as the duplicate. A Registrar account's
+record on either side answers a Network Admin `NOT_FOUND`, as on its page (decision 0499, point
+13), once their scope admits it; outside their Network it is refused as anybody there is.
 
 **8. Nobody is told, and the Audit Log is as it was.** Each merge is one `person.merged` entry
 naming who merged and why, whoever merged.
 
 **9. The screens are the Admin's.** The person page offers *Merge a duplicate* to a Network Admin
-on a record of their Network they may change, and the merge screen is the Admin's, saying what
+on a record of their Network they may change, other than their own, and the merge screen is the Admin's, saying what
 is refused and why. The person page's line reads *Only an administrator can merge two records of
 one person. It cannot be undone.*, true of both.
 
