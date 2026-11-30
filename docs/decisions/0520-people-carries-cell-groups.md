@@ -19,7 +19,11 @@ shows, read from the same answer as the four and so at the same instant: a month
 its final millisecond, the current month as of now, a Cell closed `CREATED_IN_ERROR` in no month's
 count (decision 0330).
 
-**3. Where it is shown**: a fifth box after *Total*; a column after *Total* in every root's table,
+**3. Where it is shown**: a fifth box after *Total*, the five on one line from `sm` up and two by
+two on a phone, the fifth alone in its row (amending decision 0498, point 6, on these three
+screens); a column after *Total* in every root's table, headed *CGs* on a phone because the word
+does not fit the fifth column at 320px, with *CGs = Cell Groups* under the table and the full name
+said to a screen reader (decision 0451),
 on each Primary's row, on the root's own row and on the Total row where the Senior Pastors' tables
 carry them (decisions 0490 and 0491); and on the *Others* line. A line sets the column apart from
 *Total*, because it counts Cells and is in no sum with the four, which still add up to *Total*

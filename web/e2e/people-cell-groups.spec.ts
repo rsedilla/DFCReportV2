@@ -64,6 +64,38 @@ test.describe('the Admin’s Counts › People (decision 0520)', () => {
   });
 });
 
+test.describe('at 320px (decision 0520)', () => {
+  test.use({ viewport: { width: 320, height: 800 } });
+
+  test('every figure heading fits its cell, Cell Groups said as CGs, and the table does not scroll', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(OCTOBER_8);
+    await mockSignedIn(page);
+    await mockWholeChurchReader(page);
+    await mockChurchCounts(page);
+
+    await page.goto('/reports/number-of-people');
+
+    const table = tableOf(page, SP_MENS_ROOT);
+    // Short on a phone, said in full to a screen reader, with its key under the table.
+    await expect(table.getByRole('columnheader').last()).toHaveAccessibleName('Cell Groups');
+    await expect(page.getByText('CGs = Cell Groups').first()).toBeVisible();
+    // The names' heading, Primaries, is set by the four-figure tables and is not measured here.
+    const spilled = await table.evaluate((element) =>
+      Array.from(element.querySelectorAll('th:not(:first-child), td:not(:first-child)'))
+        .filter((cell) => cell.scrollWidth > cell.clientWidth)
+        .map((cell) => cell.textContent),
+    );
+    expect(spilled).toEqual([]);
+    const overflow = await table.evaluate((element) => {
+      const frame = element.parentElement!;
+      return frame.scrollWidth - frame.clientWidth;
+    });
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
 const read = (capability: string) => ({
   capability,
   scope_type: 'NETWORK',

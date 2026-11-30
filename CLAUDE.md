@@ -1064,7 +1064,7 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-11-16 — [The Privacy Notice says the information is used solely for the church](docs/decisions/0495-the-privacy-notice-says-the-information-is-used-solely-for-the-church.md)
 - 2026-11-16 — [Every account holder ticks that they have read the Privacy Notice](docs/decisions/0496-every-account-holder-ticks-that-they-have-read-the-privacy-notice.md)
 - 2026-11-17 — [An offline page for the installed app](docs/decisions/0497-an-offline-page-for-the-installed-app.md)
-- 2026-11-17 — [*# of People* counts Cell Members, Cell Leaders and those Not in a Cell](docs/decisions/0498-number-of-people-counts-cell-members-cell-leaders-and-those-not-in-a-cell.md)
+- 2026-11-17 — [*# of People* counts Cell Members, Cell Leaders and those Not in a Cell](docs/decisions/0498-number-of-people-counts-cell-members-cell-leaders-and-those-not-in-a-cell.md), point 6 amended by decision 0520 on 2026-11-30
 - 2026-11-17 — [Equipping: registration and enrollment for Life Class](docs/decisions/0499-equipping-registration-and-enrollment-for-life-class.md)
 - 2026-11-20 — [Every dialog has a close button and keeps its buttons in view](docs/decisions/0500-every-dialog-has-a-close-button-and-keeps-its-buttons-in-view.md)
 - 2026-11-20 — [Equipping: the school from the class to the final grade, and SOL 1 to 3](docs/decisions/0501-equipping-the-school-from-the-class-to-the-final-grade-and-sol-1-to-3.md), point 18 amended by decision 0514 on 2026-11-25

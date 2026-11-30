@@ -50,6 +50,9 @@ a Network Admin's *Counts*, which show the same panel. The four boxes are side b
 up and two by two on a phone, each saying when it is as of. The table's columns are *Primaries*
 (or *Leader*), *Cell Members*, *Cell Leaders*, *Not in a Cell* and *Total*.
 
+*Changed 2026-11-30: on the Senior Pastors' *People* and the Admin's and a Network Admin's
+*Counts*, a fifth box and column, *Cell Groups*, follow *Total* (decision 0520).*
+
 **7. *Yearly* stays one line**, the Total, month by month. The split is read on *Monthly*, a month
 at a time.
 

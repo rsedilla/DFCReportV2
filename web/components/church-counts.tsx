@@ -84,8 +84,9 @@ function apart(figure: Figure, key: keyof ChurchCountFigures): string | false {
 
 /**
  * The share of a # tab's table the names take (owner, 2026-10-09: the figures share the rest
- * equally). *# of People*'s four leave its names a little less, so their headings have room on
- * the narrowest phone (decision 0498); a phone shows short names there anyway (decision 0451).
+ * equally). *# of People*'s figures leave its names a little less, so their headings have room
+ * on the narrowest phone (decisions 0498 and 0520); a phone shows short names there anyway
+ * (decision 0451).
  */
 export function nameShare(figure: Figure): number {
   const columns = COUNT_COLUMNS[figure].length;
@@ -106,10 +107,21 @@ const COLUMN_SHORT: Partial<Record<keyof ChurchCountFigures, string>> = {
 };
 
 /** What the short headings stand for, under a table that uses them (decision 0451). */
-export function CountsKey({ figure }: { figure: Figure }) {
+export function CountsKey({ figure, cellGroups = false }: { figure: Figure; cellGroups?: boolean }) {
   return figure === 'CELLS' ? (
     <p className="text-muted mt-2 text-xs lg:hidden">Y = Youth · YP = Young Pro · C = Couple</p>
+  ) : cellGroups ? (
+    <p className="text-muted mt-2 text-xs lg:hidden">CGs = Cell Groups</p>
   ) : null;
+}
+
+/**
+ * *Cell Groups* beside *# of People* is *CGs* on a phone, the church's own short form, because the
+ * word does not fit the fifth column at 320px (decision 0520). # of Cell Groups' own *Total* keeps
+ * its name.
+ */
+function panelShort(figure: Figure, key: keyof ChurchCountFigures): string | undefined {
+  return figure === 'PEOPLE' && key === 'cell_groups' ? 'CGs' : undefined;
 }
 
 /** A # tab's heading cell, short on a phone and said in full (decision 0451). */
@@ -117,12 +129,19 @@ export function CountHead({
   label,
   column,
   phone,
+  short,
 }: {
   label: string;
   column: keyof ChurchCountFigures;
   phone: boolean;
+  /** A panel's own short heading, where the tab's would be wrong (decision 0520). */
+  short?: string;
 }) {
-  return phone ? <ShortText full={label} short={COLUMN_SHORT[column] ?? null} /> : <>{label}</>;
+  return phone ? (
+    <ShortText full={label} short={short ?? COLUMN_SHORT[column] ?? null} />
+  ) : (
+    <>{label}</>
+  );
 }
 
 /**
@@ -130,8 +149,8 @@ export function CountHead({
  * saying when it is as of — *As of today* while the month runs, *As of 31 October 2026* once it
  * has ended. A tab with one figure gives it the whole row; *# of Cell Groups* keeps its total
  * across the top and the four two by two on a phone, five on a line wider (decision 0431);
- * *# of People*'s four are two by two on a phone and four on a line wider, each saying when it
- * is as of (decision 0498).
+ * *# of People*'s are two by two on a phone and on one line wider, four or, with *Cell Groups*
+ * (decision 0520), five, each saying when it is as of (decision 0498).
  */
 export function CountTiles({
   figure,
@@ -430,7 +449,7 @@ function CountTable({
                 className={cn(FIGURE_HEAD, apart(figure, key))}
                 style={{ width: `${(100 - nameShare(figure)) / columns.length}%` }}
               >
-                <CountHead label={label} column={key} phone={phone} />
+                <CountHead label={label} column={key} phone={phone} short={panelShort(figure, key)} />
               </HeaderCell>
             ))}
           </tr>
@@ -475,7 +494,7 @@ function CountTable({
           ) : null}
         </tbody>
       </Table>
-      <CountsKey figure={figure} />
+      <CountsKey figure={figure} cellGroups={figure === 'PEOPLE'} />
     </div>
   );
 }
