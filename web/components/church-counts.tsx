@@ -67,6 +67,22 @@ export const COUNT_COLUMNS: Record<Figure, readonly [keyof ChurchCountFigures, s
 };
 
 /**
+ * The panel's own columns. On this panel, the Senior Pastors' *People* and the Admin's and a
+ * Network Admin's *Counts*, *# of People* also carries *Cell Groups* after *Total* (decision
+ * 0520), from the same read. A Full view leader's branch view keeps {@link COUNT_COLUMNS}.
+ */
+function panelColumns(figure: Figure): readonly [keyof ChurchCountFigures, string][] {
+  return figure === 'PEOPLE'
+    ? [...COUNT_COLUMNS.PEOPLE, ['cell_groups', 'Cell Groups']]
+    : COUNT_COLUMNS[figure];
+}
+
+/** *Cell Groups* counts Cells, not people, so a line sets it apart from *Total* (decision 0520). */
+function apart(figure: Figure, key: keyof ChurchCountFigures): string | false {
+  return figure === 'PEOPLE' && key === 'cell_groups' && 'border-line border-l';
+}
+
+/**
  * The share of a # tab's table the names take (owner, 2026-10-09: the figures share the rest
  * equally). *# of People*'s four leave its names a little less, so their headings have room on
  * the narrowest phone (decision 0498); a phone shows short names there anyway (decision 0451).
@@ -121,19 +137,23 @@ export function CountTiles({
   figure,
   value,
   asOf,
+  columns = COUNT_COLUMNS[figure],
 }: {
   figure: Figure;
   value: (key: keyof ChurchCountFigures) => number;
   asOf: string;
+  /** The panel's, where they differ from the tab's (decision 0520). */
+  columns?: readonly [keyof ChurchCountFigures, string][];
 }) {
-  const columns = COUNT_COLUMNS[figure];
   return (
     <dl
       className={
         figure === 'CELLS'
           ? 'mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5'
           : figure === 'PEOPLE'
-            ? 'mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4'
+            ? columns.length === 5
+              ? 'mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5'
+              : 'mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4'
             : 'mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3'
       }
     >
@@ -281,6 +301,7 @@ export function ChurchCountsPanel({
           </h2>
           <CountTiles
             figure={figure}
+            columns={panelColumns(figure)}
             value={(key) => data.whole_church[key]}
             asOf={asAt(month, month === current, today)}
           />
@@ -302,14 +323,14 @@ export function ChurchCountsPanel({
                 const leftRead =
                   switched && data.others
                     ? (Object.fromEntries(
-                        COUNT_COLUMNS[figure].map(([key]) => [
+                        panelColumns(figure).map(([key]) => [
                           key,
                           data.others![key] - data.tables!.reduce((sum, table) => sum + table.own[key], 0),
                         ]),
                       ) as unknown as ChurchCountFigures)
                     : null;
                 const ownRows =
-                  leftRead !== null && COUNT_COLUMNS[figure].every(([key]) => leftRead[key] >= 0);
+                  leftRead !== null && panelColumns(figure).every(([key]) => leftRead[key] >= 0);
                 return (
                   <>
               {data.tables.map((table) => (
@@ -334,7 +355,7 @@ export function ChurchCountsPanel({
               {data.others && !ownRows ? (
                 <OthersLine figure={figure} others={data.others} roots={data.tables.length} />
               ) : null}
-              {ownRows && leftRead && COUNT_COLUMNS[figure].some(([key]) => leftRead[key] !== 0) ? (
+              {ownRows && leftRead && panelColumns(figure).some(([key]) => leftRead[key] !== 0) ? (
                 <OthersLine figure={figure} others={leftRead} rootsShown />
               ) : null}
                   </>
@@ -385,7 +406,7 @@ function CountTable({
   const phone = usePhone();
   // No count in the heading (owner, 2026-10-09).
   const heading = `${table.root.full_name ?? 'A Network root'}’s leaders`;
-  const columns = COUNT_COLUMNS[figure];
+  const columns = panelColumns(figure);
   // Short names only where there are several figures to fit beside them (decision 0451).
   const short =
     phone && columns.length > 1 ? shortNames(table.rows.map((row) => row.leader)) : null;
@@ -406,7 +427,7 @@ function CountTable({
             {columns.map(([key, label]) => (
               <HeaderCell
                 key={key}
-                className={FIGURE_HEAD}
+                className={cn(FIGURE_HEAD, apart(figure, key))}
                 style={{ width: `${(100 - nameShare(figure)) / columns.length}%` }}
               >
                 <CountHead label={label} column={key} phone={phone} />
@@ -426,7 +447,7 @@ function CountTable({
                 />
               </td>
               {columns.map(([key]) => (
-                <td key={key} className={FIGURE_CELL}>
+                <td key={key} className={cn(FIGURE_CELL, apart(figure, key))}>
                   {row[key]}
                 </td>
               ))}
@@ -437,7 +458,7 @@ function CountTable({
               <tr className={rowClasses}>
                 <td className={NAME_CELL}>{table.root.full_name ?? 'A Network root'}</td>
                 {columns.map(([key]) => (
-                  <td key={key} className={FIGURE_CELL}>
+                  <td key={key} className={cn(FIGURE_CELL, apart(figure, key))}>
                     {ownFigures[key]}
                   </td>
                 ))}
@@ -445,7 +466,7 @@ function CountTable({
               <tr className="border-ink border-t-2">
                 <td className={`${NAME_CELL} font-bold`}>Total</td>
                 {columns.map(([key]) => (
-                  <td key={key} className={`${FIGURE_CELL} font-bold`}>
+                  <td key={key} className={cn(FIGURE_CELL, 'font-bold', apart(figure, key))}>
                     {table.rows.reduce((sum, row) => sum + row[key], ownFigures[key])}
                   </td>
                 ))}
@@ -485,7 +506,7 @@ function OthersLine({
               : 'The two Network roots, and anyone in neither table.'}
       </p>
       <p className="mt-2 text-sm tabular-nums">
-        {COUNT_COLUMNS[figure].map(([key, label]) => `${label} ${others[key]}`).join(' · ')}
+        {panelColumns(figure).map(([key, label]) => `${label} ${others[key]}`).join(' · ')}
       </p>
     </div>
   );

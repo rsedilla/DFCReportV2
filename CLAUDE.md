@@ -248,9 +248,11 @@ rewritten to remove that language, because resolving each by inference is how a
 false cross-reference gets introduced, and this log records enough of those
 already. Each file carries previous/next links instead, so a positional reference
 resolves exactly as well as it did in the single file and no better. *Recounted on
-2026-11-28, the trigger being decision 0518: of 517 files, 516 carry `Previous:`, 181 carry
-`Next:`, and 180 carry both on one line. 0213 through 0518 each moved the first two and
-neither of the others, none of them carrying a `Next:`. The recount before this one was dated
+2026-11-30, the trigger being decision 0520: of 518 files, 517 carry `Previous:`, 181 carry
+`Next:`, and 180 carry both on one line. 0213 through 0520 each moved the first two and
+neither of the others, none of them carrying a `Next:`; 0519 is on PR #576's branch and not here. The recount before this one was dated
+2026-11-28 and triggered by 0518, and was left stale by 0520 two days later; 0519's own recount on PR #576's branch,
+dated 2026-11-29, has not reached `main`. The one before that was dated
 2026-11-27 and triggered by 0517, and was left stale by 0518 the next day. The one before that was dated
 2026-11-27 and triggered by 0516, and was left stale by 0517 the same day. The one before that was dated
 2026-11-25 and triggered by 0515, and was left stale by 0516 two days later. The one before that was dated
@@ -1083,6 +1085,7 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-11-27 — [SOL 2 joins the school as SOL 1 did, with one book and only the Admin ticking a pass from before it](docs/decisions/0516-sol-2-joins-the-school-as-sol-1-did.md)
 - 2026-11-27 — [SOL 3 joins the school as SOL 2 did, in one step, with one book and only the Admin ticking a pass from before it](docs/decisions/0517-sol-3-joins-the-school-as-sol-2-did.md)
 - 2026-11-28 — [The Registration list is a number, the name and the Cell Leader, with short labels](docs/decisions/0518-the-registration-list-is-a-number-a-name-and-the-cell-leader.md)
+- 2026-11-30 — [*People* carries *Cell Groups* beside *# of People*](docs/decisions/0520-people-carries-cell-groups.md)
 
 ### Open — awaiting a ruling
 
