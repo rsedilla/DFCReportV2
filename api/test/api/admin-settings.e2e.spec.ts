@@ -123,6 +123,8 @@ describe('Admin settings (decision 0425)', () => {
       dcc_calendar_start: null,
       dcc_calendar_through: '2027-10-31',
       record_verse: { text: null, reference: null },
+      before_system_open: true,
+      before_system_changes_by: 'ADMIN_AND_NETWORK_ADMINS',
     });
   });
 

@@ -360,8 +360,13 @@ export interface PersonDccAttendance {
   person_id: string;
   /** `null` for somebody with no counted attendance, who has no classification. */
   classification: DccClassification | null;
-  /** The count the classification is made from, not a total of the list. */
+  /** The Sundays recorded here that count, not a total of the list. */
   attended: number;
+  /**
+   * Sundays before the system, 0 to 4 where 4 is "4 or more" (decision 0521). The
+   * classification is made from this and `attended` together.
+   */
+  before_system: number;
   data: PersonDccRecord[];
   next_cursor: string | null;
 }

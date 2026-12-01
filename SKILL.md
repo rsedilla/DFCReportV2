@@ -130,7 +130,7 @@ Principle 13 requires a modular monolith. These are the modules, and the list is
 | `hierarchy` | Pastoral assignments, subtree resolution, the Section 5 invariants |
 | `auth` | Accounts, tokens, sessions, the capability and scope guard |
 | `cells` | Cells, categories, schedules, membership, leadership, the creation workflow |
-| `attendance` | DCC events and attendance, Cell meetings and attendance, the submission window |
+| `attendance` | DCC events and attendance, Cell meetings and attendance, attendance before the system, the submission window |
 | `reporting` | Classification, monthly attendance, coverage, Network Summary, stored figures |
 | `audit` | The audit log |
 | `admin` | Settings, the initial-encoding phase, administrative operations |
@@ -2020,7 +2020,7 @@ Senior Pastors (Bishop Oriel Ballano, Pastora Geraldine Ballano) receive Whole C
 
 `settings.manage` governs the church-wide operational settings held by the system. It is Admin-only, at Whole Church scope, and every change is audit logged with its previous and new values (Section 21).
 
-The settings it governs today are the verse on `Record` (Section 19, decision 0425), the Cell attention threshold (Section 15), from two to six whole months, three the usual, the initial-encoding phase flag (Section 2), and the first Sunday the DCC calendar covers (Section 9). Each is one control for the entire church, which is why none is per leader and why all carry an audit trail; the verse only changes what every leader reads, and the others alter behaviour: a threshold change silently re-populates every leader's attention list, closing the encoding phase permanently removes Admin's direct-create path for Cells, and moving the calendar's first Sunday changes which months the generation command will fill.
+The settings it governs today are the verse on `Record` (Section 19, decision 0425), the Cell attention threshold (Section 15), from two to six whole months, three the usual, the initial-encoding phase flag (Section 2), the first Sunday the DCC calendar covers (Section 9), and two for attendance before the system (Section 9, decision 0521): whether a count may be set, which the Admin closes and reopens with a reason, and who may change a saved count. Each is one control for the entire church, which is why none is per leader and why all carry an audit trail; the verse only changes what every leader reads, and the others alter behaviour: a threshold change silently re-populates every leader's attention list, closing the encoding phase permanently removes Admin's direct-create path for Cells, and moving the calendar's first Sunday changes which months the generation command will fill.
 
 **One setting is also written by a system action, and this is the whole of the exception** (ruling of 2026-09-11). The first Sunday the DCC calendar covers is set once by the scheduled generation command on the run that finds it unset (Sections 9 and 13, and the rulings of 2026-08-31), which holds no capability and has no interactive actor — Section 6 permits that null actor for exactly this case. It is audit logged as `setting.changed` like every other change, with its previous and new values, so the audit rule above is not weakened by it. **Nothing else is covered**: every other change to every setting, this one included, is an Admin action under `settings.manage`.
 
@@ -2036,7 +2036,7 @@ settings
 - updated_at
 ```
 
-The key set is fixed by this specification, not open. Today it holds the Cell attention threshold (Section 15), the initial-encoding phase flag (Section 2), the first Sunday the DCC calendar covers (Section 9), and the verse on `Record` (Section 19, decision 0425).
+The key set is fixed by this specification, not open. Today it holds the Cell attention threshold (Section 15), the initial-encoding phase flag (Section 2), the first Sunday the DCC calendar covers (Section 9), the verse on `Record` (Section 19, decision 0425), and the two for attendance before the system (Section 9, decision 0521).
 
 `records.backdate_effective_date` governs setting an effective date in the past on any effective-dated relationship: pastoral assignment (Section 5), Network (Section 4), Cell membership (Section 10), Cell leadership (Section 11), and a Cell's category and schedule (Section 10). It also governs amending attendance after its week has closed (Sections 9 and 13), and **closing a Cell with an effective date earlier than the current day** (Section 10) — neither of which is an effective-dated relationship, so this is a list of what the capability reaches, not a rule from which the next item can be derived.
 
@@ -2600,9 +2600,22 @@ Classification is **evaluated as of the end of the reporting month**, from the a
 
 Do not let leaders manually maintain classification when it can be derived from attendance history.
 
+#### Attendance before the system
+
+**A person's stage counts the Sundays they attended before the system with those recorded here** (ruling of 2026-12-01, decision 0521). The Admin, or a Network Admin over a person of their own Network, records how many DCC Sundays and how many Cell Group meetings a person attended before their attendance was recorded here: none, 1, 2, 3, or "4 or more", held as 4. It is one dialog with one required reason, audited as `attendance_before_system.recorded` with the old and new counts. This is not a stage set by hand. It records attendance the system never saw, and the stage goes on being derived from attendance: two Sundays before and one recorded is a `3RD_TIMER`. Section 12 counts the Cell meetings the same way.
+
+- **A month reads the latest count whose month is that month or earlier.** A count takes effect from the earliest month still open when it is saved, so a closed month keeps the stages it was reported with (Sections 3 and 20). The count moves a person's stage only: it adds nobody to a month's population and moves no monthly-attendance bucket.
+- **It is changed by saving another, never by editing one.** `attendance_before_system` is append-only. A save that changes neither count writes nothing, and a count saved meanwhile is answered `VERSION_CONFLICT` with both sides (Section 14).
+- **Who may change a saved count is a setting.** It is *Admin only*, or *Admin and Network Admins* (their own Network), and the Admin chooses it on Settings. A Network Admin may always set a count the first time.
+- **The Admin closes it and may reopen it.** While it is closed, nobody sets or changes a count, and the counts already saved still count. Closing needs no reason, and reopening needs one; both are audited.
+- **A merged pair takes the larger count**, the DCC count and the Cell count each on its own (Section 3). Both describe one person's attendance before the system, so adding them would count it twice.
+- **Who.** The routes declare `dcc.take_attendance` against the person, and the `ADMIN` or `NETWORK_ADMIN` role is then required. A Network Admin must also hold the person under `cell.take_attendance`, and is refused a Network root, a Senior Pastor and an administrator (Section 7). An archived record, or one merged into another, is refused.
+
+The routes are `GET` and `PUT /api/v1/people/{id}/before-the-system`. The person's page shows each count under its stage, and shows the Admin or a Network Admin who set it and when, with the link that changes it.
+
 #### One person's attendance and classification
 
-`GET /api/v1/dcc/people/{id}/attendance` returns one person's live DCC attendance records, newest event first and paginated on Section 22's terms, with their classification (ruling of 2026-09-15). It carries `dcc.view_subtree`, resolved against the person, and names no period, so it asks about now: the actor must hold the person in scope today. A person who does not exist answers `NOT_FOUND`. The classification is counted from every record standing now, by the rule the monthly report applies: present, live records on Sundays that were not removed. A record on a removed Sunday is listed, marked as removed, and not counted. The count is taken over the person's own records, because the monthly figures cover only people who attended in the month asked for, and a test holds the two in agreement. The response carries that count as `attended`: it is the number the classification is made from and not a total of the list, so Section 22's rule against total counts on a collection does not reach it. Nothing on this route changes a classification: one that looks wrong is corrected by correcting the record behind it.
+`GET /api/v1/dcc/people/{id}/attendance` returns one person's live DCC attendance records, newest event first and paginated on Section 22's terms, with their classification (ruling of 2026-09-15). It carries `dcc.view_subtree`, resolved against the person, and names no period, so it asks about now: the actor must hold the person in scope today. A person who does not exist answers `NOT_FOUND`. The classification is counted from every record standing now, by the rule the monthly report applies: present, live records on Sundays that were not removed. A record on a removed Sunday is listed, marked as removed, and not counted. The count is taken over the person's own records, because the monthly figures cover only people who attended in the month asked for, and a test holds the two in agreement. The response carries that count as `attended`, and the count before the system as `before_system` (decision 0521). The classification is made from the two together, and neither is a total of the list, so Section 22's rule against total counts on a collection does not reach them. Nothing on this route changes a classification: one that looks wrong is corrected by correcting the record behind it, or the count before the system.
 
 **A person's page also shows their Sundays attended in the current month and the month before, each as attended of N** (ruling of 2026-09-19, decision 0260). Attended is counted as above; N is the one defined below, Sundays still to come included, so the page and the monthly report never disagree about one person's month. Each figure names its month and says so while it is open. The month's Sundays are read under `dcc.view_subtree` against the reader.
 
@@ -3298,6 +3311,8 @@ Cell has its own independent classification journey:
 - 5th+ -> Regular
 
 A person may therefore be DCC Regular and Cell 2nd Timer, or vice versa.
+
+**The Cell meetings a person attended before the system count too** (ruling of 2026-12-01, decision 0521), by Section 9's rule for the Sundays: a month reads the latest count whose month is that month or earlier, and a closed month keeps the stage it was reported with. One person's Cell stage is read at `GET /api/v1/cells/people/{id}/attendance`, under `cell.view_subtree` against the person, as their current Cell is (decision 0248). It counts the meetings recorded here, across the record kept and every record merged into it, by the monthly figures' rule, with the count before the system beside them. The person's page shows it as *CG stage* on the Cell Group card.
 
 Unless church rules later state otherwise, treat Cell classification as a Cell-ministry attendance history rather than resetting a person simply because they attended a different Cell Group.
 
@@ -4760,7 +4775,7 @@ report_month_versions
 
 **What is stored is `GET /api/v1/reports/dcc/monthly` and `GET /api/v1/reports/cells/monthly` for a closed month, and nothing else** (ruling of 2026-10-06, decision 0320) — not their by-leader lists. A report on an open month is computed every time. Another report kind is stored only by a ruling that names what it reads as it stands now, such as the names some reports carry.
 
-`source_version` is the stored month's version in `report_month_versions`, read with the figures. **A change moves the version of its month and of every later stored month**, because a DCC stage counts attendance up to the month's end (Section 12), so a change in March is a change to April's classification. The month is an Asia/Manila month, read from the change: an attendance record, a Cell meeting or its change, the month it reports in; a DCC event, its Sunday's month; an effective-dated row, the month of the earliest instant the write moves, old value or new. **A Person Merge moves every month** (Section 3).
+`source_version` is the stored month's version in `report_month_versions`, read with the figures. **A change moves the version of its month and of every later stored month**, because a DCC stage counts attendance up to the month's end (Section 12), so a change in March is a change to April's classification. The month is an Asia/Manila month, read from the change: an attendance record, a Cell meeting or its change, the month it reports in; a DCC event, its Sunday's month; an effective-dated row, the month of the earliest instant the write moves, old value or new; a count of attendance before the system, the month it takes effect from (decision 0521), which is open when it is saved. **A Person Merge moves every month** (Section 3).
 
 **What is guaranteed, and what has to fail if it stops being true** (decision 0320):
 
@@ -4819,6 +4834,7 @@ Audit important actions, including:
 - Network change
 - Sex correction, and any Network change it causes
 - Backdated effective date on any historical relationship, with reason
+- A count of attendance before the system set or changed, with the old and new counts and the reason (Section 9, decision 0521)
 - Cell leadership assignment left with account provisioning pending
 - Account creation/activation/disablement
 - Correcting an account's email address before activation
@@ -5727,6 +5743,7 @@ Shapes are given in the section that owns each rule; this is the index.
 | `dcc_attendance` | `attendance` | Section 9 |
 | `cell_meetings` | `attendance` | Section 13 |
 | `cell_attendance` | `attendance` | Section 13 |
+| `attendance_before_system` | `attendance` | Section 9, decision 0521 |
 | `report_snapshots` | `reporting` | Section 20 |
 | `report_month_versions` | `reporting` | Section 20 |
 | `hierarchy_tree_version` | `hierarchy` | Section 24 |
@@ -6064,8 +6081,8 @@ Writes obey Section 22: they are idempotent, they carry `Idempotency-Key`, and e
 **Life Class has six requirements.** Four are read from the records when the person is picked, each as things stand now:
 
 - **Has a leader**: an open pastoral assignment (Section 5).
-- **Regular in a Cell Group**: five or more Cell meetings attended, Section 12's ladder, counted as the person's own page counts them.
-- **Regular in DCC**: five or more Sundays, Section 9's ladder.
+- **Regular in a Cell Group**: five or more Cell meetings attended, Section 12's ladder, counted as the person's own page counts them, the meetings before the system included (decision 0521).
+- **Regular in DCC**: five or more Sundays, Section 9's ladder, the Sundays before the system included (decision 0521).
 - **SUYNL, lessons 1 to 4**: a current row for each of lessons 1, 2, 3 and 4, whatever other lessons are recorded (Section 28; the owner, 2026-11-18, replacing any five).
 
 Two are ticked by the Registrar after asking the person's leader: **has a physical Bible** and **has the Life Class Manual** (the owner withdrew a third, consistent in devotion, on 2026-11-18). Both are always required, and the row records who registered and when.

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useId, useState } from 'react';
 
 import { PAGE_WIDTH } from '@/components/app-shell';
 import { EncounterSeasonsFrame } from '@/components/encounter-seasons-frame';
@@ -13,6 +13,7 @@ import { CursorPager } from '@/components/ui/cursor-pager';
 import { FailureNotice } from '@/components/ui/failure-notice';
 import { SearchField } from '@/components/ui/field';
 import { FilterChip } from '@/components/ui/filter-chip';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { CONTROL_BAR, FRAME, TAB_GRID, TAB_PANE, TAB_ROW, tabClasses } from '@/components/ui/frame';
 import { HeaderCell, Table, rowClasses } from '@/components/ui/table';
 import {
@@ -66,6 +67,10 @@ import {
   getSettings,
   setCellAttentionMonths,
   setRecordVerse,
+  closeBeforeSystem,
+  reopenBeforeSystem,
+  setBeforeSystemChangesBy,
+  type BeforeSystemChangesBy,
   type RecordVerse,
 } from '@/lib/settings';
 import { cn } from '@/lib/utils';
@@ -1031,6 +1036,38 @@ function Settings() {
     },
   });
 
+  // Attendance before the system (decision 0521): closed with a confirmation, reopened with a
+  // reason, and who may change a saved count chosen with the switch, saved as it is chosen.
+  const [closingBefore, setClosingBefore] = useState(false);
+  const [reopening, setReopening] = useState<string | null>(null);
+  const reopenReasonId = useId();
+  const closeBefore = useMutation({
+    mutationFn: () => closeBeforeSystem(idempotencyKeyFor('close-before-system', editKey)),
+    onSuccess: (data) => {
+      queries.setQueryData(['settings'], data);
+      setEditKey(crypto.randomUUID());
+      setClosingBefore(false);
+    },
+  });
+  const reopenBefore = useMutation({
+    mutationFn: (reason: string) =>
+      reopenBeforeSystem(reason, idempotencyKeyFor('reopen-before-system', editKey, reason)),
+    onSuccess: (data) => {
+      queries.setQueryData(['settings'], data);
+      setEditKey(crypto.randomUUID());
+      setReopening(null);
+    },
+  });
+  const changesBy = useMutation({
+    mutationFn: (value: BeforeSystemChangesBy) =>
+      setBeforeSystemChangesBy(value, idempotencyKeyFor('before-system-changes-by', editKey, value)),
+    onSuccess: async (data) => {
+      queries.setQueryData(['settings'], data);
+      setEditKey(crypto.randomUUID());
+      await queries.invalidateQueries({ queryKey: ['before-system'] });
+    },
+  });
+
   const data = settings.data;
 
   return (
@@ -1215,6 +1252,58 @@ function Settings() {
               ) : null
             }
           />
+
+          <SettingRow
+            title="Before the system"
+            help={
+              data.before_system_open
+                ? 'Each person’s DCC Sundays and Cell Group meetings from before the system can be recorded, with a reason. Close it once everyone is done; you can reopen it with a reason.'
+                : 'Closed. Nobody records or changes a count from before the system until you reopen it.'
+            }
+            value={data.before_system_open ? 'Open' : 'Closed'}
+          >
+            <div className="mt-4">
+              <RadioGroup
+                legend="Who can change a saved count"
+                name="before-system-changes-by"
+                options={CHANGES_BY_CHOICES}
+                value={data.before_system_changes_by}
+                onChange={(value) => changesBy.mutate(value)}
+                disabled={changesBy.isPending}
+                columns={2}
+              />
+              <p className="text-muted mt-2 text-sm">
+                Anyone who changes a count gives a reason, and it is kept in the Audit Log.
+                Setting a count the first time is open to both.
+              </p>
+              <FailureNotice
+                failure={changesBy.isError ? describeFailure(changesBy.error) : null}
+              />
+              <div className="mt-4">
+                {data.before_system_open ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      closeBefore.reset();
+                      setClosingBefore(true);
+                    }}
+                  >
+                    Close Before the System
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      reopenBefore.reset();
+                      setReopening('');
+                    }}
+                  >
+                    Reopen Before the System
+                  </Button>
+                )}
+              </div>
+            </div>
+          </SettingRow>
         </div>
       )}
 
@@ -1223,6 +1312,72 @@ function Settings() {
         Shown to each Network’s leaders on SUYNL’s Getting Ready for the Encounter.
       </p>
       <EncounterSeasonsFrame editable />
+
+      <Dialog
+        open={closingBefore}
+        onClose={() => setClosingBefore(false)}
+        title="Close Before the System?"
+      >
+        <p className="text-sm leading-relaxed">
+          After this, nobody records or changes a count from before the system. The counts already
+          saved still count. You can reopen it later, with a reason.
+        </p>
+        <div className="mt-3">
+          <FailureNotice failure={closeBefore.isError ? describeFailure(closeBefore.error) : null} />
+        </div>
+        <DialogActions>
+          <Button onClick={() => closeBefore.mutate()} disabled={closeBefore.isPending}>
+            {closeBefore.isPending ? 'Closing…' : 'Close Before the System'}
+          </Button>
+          <Button variant="secondary" onClick={() => setClosingBefore(false)}>
+            Cancel
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={reopening !== null}
+        onClose={() => setReopening(null)}
+        title="Reopen Before the System?"
+      >
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (reopening !== null && reopening.trim() !== '') {
+              reopenBefore.mutate(reopening.trim());
+            }
+          }}
+        >
+          <label htmlFor={reopenReasonId} className="field-label block">
+            Why are you reopening it? (required)
+          </label>
+          <textarea
+            id={reopenReasonId}
+            value={reopening ?? ''}
+            onChange={(event) => setReopening(event.target.value)}
+            rows={2}
+            maxLength={500}
+            className="border-edge focus-visible:outline-accent mt-2 w-full border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
+          <div className="mt-3">
+            <FailureNotice
+              failure={reopenBefore.isError ? describeFailure(reopenBefore.error) : null}
+            />
+          </div>
+          <DialogActions>
+            <Button
+              type="submit"
+              disabled={(reopening ?? '').trim() === '' || reopenBefore.isPending}
+            >
+              {reopenBefore.isPending ? 'Reopening…' : 'Reopen'}
+            </Button>
+            <Button variant="secondary" onClick={() => setReopening(null)}>
+              Cancel
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
 
       <Dialog
         open={confirming}
@@ -1248,6 +1403,12 @@ function Settings() {
     </>
   );
 }
+
+/** Who may change a count before the system already saved (decision 0521). */
+const CHANGES_BY_CHOICES = [
+  { value: 'ADMIN', label: 'Admin only' },
+  { value: 'ADMIN_AND_NETWORK_ADMINS', label: 'Admin and Network Admins (their own Network)' },
+] as const satisfies readonly { value: BeforeSystemChangesBy; label: string }[];
 
 function SettingRow({
   title,

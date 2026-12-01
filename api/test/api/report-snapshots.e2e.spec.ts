@@ -286,6 +286,27 @@ describe('stored closed months (section 20, decision 0320)', () => {
       ).toEqual(juneAndLater);
     });
 
+    it('attendance_before_system: a count taking effect in June', async () => {
+      // Saved through the route, a count takes effect from a month still open, which no
+      // stored month is; the trigger moves its month and later ones all the same
+      // (decision 0521).
+      expect(
+        await versionsAfter((trx) =>
+          trx
+            .insertInto('attendance_before_system')
+            .values({
+              person_id: mark.id,
+              dcc_count: 2,
+              cell_count: 0,
+              effective_month: JUNE,
+              reason: 'In DCC since 2019.',
+              set_by: admin.id,
+            })
+            .execute(),
+        ),
+      ).toEqual(juneAndLater);
+    });
+
     it('cell_meetings: a June meeting', async () => {
       expect(
         await versionsAfter((trx) =>

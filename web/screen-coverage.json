@@ -238,6 +238,18 @@
       "screen": "web/app/(app)/admin/page.tsx"
     },
     {
+      "route": "POST /api/v1/settings/before-the-system/close",
+      "screen": "web/app/(app)/admin/page.tsx"
+    },
+    {
+      "route": "POST /api/v1/settings/before-the-system/reopen",
+      "screen": "web/app/(app)/admin/page.tsx"
+    },
+    {
+      "route": "PATCH /api/v1/settings/before-the-system/changes-by",
+      "screen": "web/app/(app)/admin/page.tsx"
+    },
+    {
       "route": "GET /api/v1/accounts/for-person/:person_id",
       "screen": "web/components/person-account.tsx"
     },
@@ -452,6 +464,21 @@
     {
       "route": "GET /api/v1/dcc/people/:id/attendance",
       "reason": "One person's DCC classification and the Sundays behind it (decision 0247), shown in the DCC section of the person profile.",
+      "screen": "web/app/(app)/people/[id]/page.tsx"
+    },
+    {
+      "route": "GET /api/v1/people/:id/before-the-system",
+      "reason": "The count before the system (decision 0521), read by the Admin and a Network Admin on the person profile's stage cards.",
+      "screen": "web/app/(app)/people/[id]/page.tsx"
+    },
+    {
+      "route": "PUT /api/v1/people/:id/before-the-system",
+      "reason": "Setting or changing that count, from the dialog the stage cards open (decision 0521).",
+      "screen": "web/app/(app)/people/[id]/page.tsx"
+    },
+    {
+      "route": "GET /api/v1/cells/people/:id/attendance",
+      "reason": "One person's Cell stage (decision 0521), on the person profile's Cell Group card.",
       "screen": "web/app/(app)/people/[id]/page.tsx"
     },
     {
