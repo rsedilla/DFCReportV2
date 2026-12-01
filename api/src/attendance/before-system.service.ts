@@ -21,7 +21,7 @@ import { DATABASE, type Db } from '../database/database.module';
 import { lockPersonsWithin } from '../database/person-lock';
 import { PeopleReadService } from '../people/people.read.service';
 
-import { beforeSystemCte } from './before-system.sql';
+import { beforeSystemCte, beforeSystemRowsCte } from './before-system.sql';
 import { dccClassificationFor, type DccClassification } from './dcc-person-attendance.service';
 
 import type { CurrentClaim } from '../common/idempotency/current-idempotency.decorator';
@@ -54,7 +54,7 @@ export type BeforeSystemView = {
 
 /**
  * A person's count as their stage reads it now, across the record kept and every record
- * merged into it (decision 0521), with the newest row saved for any of them.
+ * merged into it (decision 0521), with the save that gives it.
  */
 interface Latest {
   dcc_count: number;
@@ -64,8 +64,8 @@ interface Latest {
   set_at: Date;
   /** How many counts have been saved across the pair, which a change sends back. */
   version: number;
-  /** Whether records were merged into this one, so a save replaces their counts. */
-  merged: boolean;
+  /** The records merged into this one now, whose counts a save replaces. */
+  absorbed: string[];
 }
 
 interface Reader {
@@ -185,7 +185,7 @@ export class BeforeSystemService {
             dcc_count: body.dcc_count,
             cell_count: body.cell_count,
             effective_week: effectiveWeek,
-            replaces_merged: latest?.merged ?? false,
+            replaces_records: latest?.absorbed ?? [],
             reason: body.reason,
             set_by: actor.accountId,
           })
@@ -305,7 +305,8 @@ export class BeforeSystemService {
   /**
    * The count a person's stage reads now, across the record kept and every record merged into
    * it, by the rule every figure applies ({@link beforeSystemCte}); how many counts have been
-   * saved across them; and the newest of those rows, for who set it, when and why.
+   * saved across them; and who set it, when and why, from the save the DCC count comes from,
+   * then the Cell count, then the newest, so the line under the stage names the count it shows.
    */
   private async latestWithin(trx: Transaction<Database>, personId: string): Promise<Latest | null> {
     const pairs = await this.people.mergedPairsWithin(trx);
@@ -324,22 +325,24 @@ export class BeforeSystemService {
         SELECT ${personId}::uuid AS person_id, record_id
           FROM unnest(${records}::uuid[]) AS record_id
       ),
-      ${beforeSystemCte('DCC', sql`'infinity'::date`, 'dcc_before')},
-      ${beforeSystemCte('CELL', sql`'infinity'::date`, 'cell_before')},
-      saved AS (
-        SELECT * FROM attendance_before_system WHERE person_id = ANY (${records}::uuid[])
-      )
-      SELECT coalesce((SELECT before_count FROM dcc_before), 0)::int AS dcc_count,
-             coalesce((SELECT before_count FROM cell_before), 0)::int AS cell_count,
-             newest.reason,
-             newest.set_by,
-             newest.set_at,
-             (SELECT count(*) FROM saved)::int AS version
-        FROM (SELECT * FROM saved ORDER BY set_at DESC, id DESC LIMIT 1) AS newest
+      ${beforeSystemRowsCte(sql`'infinity'::date`, 'in_force')}
+      SELECT max(f.dcc_count) OVER ()::int AS dcc_count,
+             max(f.cell_count) OVER ()::int AS cell_count,
+             f.reason,
+             f.set_by,
+             f.set_at,
+             (
+               SELECT count(*)
+                 FROM attendance_before_system x
+                WHERE x.person_id = ANY (${records}::uuid[])
+             )::int AS version
+        FROM in_force f
+       ORDER BY f.dcc_count DESC, f.cell_count DESC, f.set_at DESC, f.id DESC
+       LIMIT 1
     `.execute(trx);
 
     const row = result.rows[0];
-    return row === undefined ? null : { ...row, merged: absorbed.length > 0 };
+    return row === undefined ? null : { ...row, absorbed };
   }
 
   /**

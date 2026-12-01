@@ -829,8 +829,8 @@ export interface AttendanceBeforeSystemTable {
   cell_count: number;
   /** The Monday of the earliest week open when the row was saved (decision 0521). */
   effective_week: string;
-  /** Saved on a record others were merged into, replacing their counts (decision 0521). */
-  replaces_merged: Generated<boolean>;
+  /** The records merged into this one when it was saved, whose counts it replaces (decision 0521). */
+  replaces_records: Generated<string[]>;
   reason: string;
   set_by: string;
   set_at: ServerTimestamp;

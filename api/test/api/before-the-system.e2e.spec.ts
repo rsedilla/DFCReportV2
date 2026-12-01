@@ -330,7 +330,7 @@ describe('attendance before the system (decision 0521)', () => {
       monday: string,
       dcc: number,
       cell = 0,
-      replacesMerged = false,
+      setBy = admin,
     ) {
       await db
         .insertInto('attendance_before_system')
@@ -339,9 +339,8 @@ describe('attendance before the system (decision 0521)', () => {
           dcc_count: dcc,
           cell_count: cell,
           effective_week: monday,
-          replaces_merged: replacesMerged,
           reason: 'Set for the test.',
-          set_by: admin.id,
+          set_by: setBy.id,
         })
         .execute();
     }
@@ -543,9 +542,9 @@ describe('attendance before the system (decision 0521)', () => {
 
     it('a merged pair is one count: shown, changed and replaced as one', async () => {
       const duplicate = await createPerson(db, { firstName: 'Winifred', network: 'WOMENS' });
-      // The duplicate carried four or more by mistake; the record kept, one.
+      // The duplicate carried four or more by mistake, set by Nora; the record kept, one.
       await countFrom(winnie, '2026-03-02', 1, 0);
-      await countFrom(duplicate, '2026-03-02', 4, 0);
+      await countFrom(duplicate, '2026-03-02', 4, 0, networkAdmin);
       await db
         .updateTable('persons')
         .set({ merged_into_id: winnie.id, merged_at: new Date(), merge_reason: 'Recorded twice' })
@@ -554,6 +553,8 @@ describe('attendance before the system (decision 0521)', () => {
 
       const shown = (await read(admin, winnie).expect(200)).body;
       expect(shown).toMatchObject({ dcc_count: 4, version: 2 });
+      // The line under the stage names the save whose count it shows.
+      expect(shown.set.by.name).toContain('Nora');
 
       // A Network Admin is not setting it the first time: the switch reaches the pair.
       await settings(
@@ -573,8 +574,9 @@ describe('attendance before the system (decision 0521)', () => {
         version: 2,
         reason: 'The duplicate was entered wrongly.',
       }).expect(200);
-      const [replacing] = (await rowsOf(winnie)).filter((row) => row.replaces_merged);
+      const [replacing] = (await rowsOf(winnie)).filter((row) => row.replaces_records.length > 0);
       expect(replacing?.dcc_count).toBe(1);
+      expect(replacing?.replaces_records).toEqual([duplicate.id]);
 
       const dcc = await request(server())
         .get(`/api/v1/dcc/people/${winnie.id}/attendance`)
@@ -585,6 +587,30 @@ describe('attendance before the system (decision 0521)', () => {
         dcc_count: 1,
         version: 3,
       });
+    });
+
+    it('a record merged after a correction still counts by the larger count', async () => {
+      const first = await createPerson(db, { firstName: 'Winona', network: 'WOMENS' });
+      const second = await createPerson(db, { firstName: 'Wynne', network: 'WOMENS' });
+      // The second duplicate's count was saved before anything here.
+      await countFrom(second, '2026-03-02', 3, 0);
+      await countFrom(winnie, '2026-03-02', 1, 0);
+      await countFrom(first, '2026-03-02', 4, 0);
+      const merge = (duplicate: TestPerson) =>
+        db
+          .updateTable('persons')
+          .set({ merged_into_id: winnie.id, merged_at: new Date(), merge_reason: 'Recorded twice' })
+          .where('id', '=', duplicate.id)
+          .execute();
+
+      await merge(first);
+      // The Admin corrects the pair down, replacing the first duplicate's four.
+      await save(admin, winnie, { dcc_count: 1, cell_count: 0, version: 2 }).expect(200);
+      expect((await read(admin, winnie).expect(200)).body.dcc_count).toBe(1);
+
+      // The second duplicate is merged afterwards: the correction did not replace its three.
+      await merge(second);
+      expect((await read(admin, winnie).expect(200)).body.dcc_count).toBe(3);
     });
   });
 });

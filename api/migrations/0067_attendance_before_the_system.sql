@@ -15,9 +15,10 @@
 -- and "A" on closed weeks, 2026-12-02). Nothing is updated or deleted, so the history of
 -- who set what, when and why stays on the table as well as in the audit log.
 --
--- `replaces_merged` marks a count saved on a record that others had been merged into: it
--- replaces the counts those records carried (owner, "A" on merged pairs, 2026-12-02).
--- Without it a merged pair reads the larger of each record's own count.
+-- `replaces_records` names the records already merged into this one when a count was saved
+-- on it: that count replaces the counts they carried (owner, "A" on merged pairs,
+-- 2026-12-02). A record merged in later is not named, so its count is still compared, and a
+-- merged pair otherwise reads the larger of each record's own count.
 --
 -- Two church-wide settings go with it: whether counts may be set at all
 -- (`before_system_open`, closed and reopened by the Admin), and who may change a count
@@ -32,7 +33,7 @@ CREATE TABLE attendance_before_system (
   dcc_count       smallint NOT NULL,
   cell_count      smallint NOT NULL,
   effective_week  date NOT NULL,
-  replaces_merged boolean NOT NULL DEFAULT false,
+  replaces_records uuid[] NOT NULL DEFAULT '{}',
   reason          text NOT NULL,
   set_by          uuid NOT NULL REFERENCES accounts(id),
   set_at          timestamptz NOT NULL DEFAULT now(),

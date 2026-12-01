@@ -391,7 +391,9 @@ export class EquippingService {
               met: attended.cellAttended + attended.cellBefore >= REGULAR_FROM,
               detail:
                 (attended.cellAttended === 0
-                  ? 'No Cell meeting attended yet'
+                  ? attended.cellBefore === 0
+                    ? 'No Cell meeting attended yet'
+                    : 'None attended here'
                   : `${attended.cellAttended} ${attended.cellAttended === 1 ? 'meeting' : 'meetings'}` +
                     (attended.lastCellMeetingOn ? `, last on ${attended.lastCellMeetingOn}` : '')) +
                 beforeSystemDetail(attended.cellBefore),
