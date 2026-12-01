@@ -1,5 +1,5 @@
 import type { Db } from '../database/database.module';
-import type { Database } from '../database/schema';
+import type { AccountRole, Database } from '../database/schema';
 import type { ScopeMembership } from '../auth/authorization/authorization.service';
 import type { Transaction } from 'kysely';
 
@@ -102,6 +102,12 @@ export interface ArchiveAccountsPort {
    * in the order the request names them would let two previews deadlock (section 24).
    */
   holdsRegistrarWithin(executor: Transaction<Database>, personId: string): Promise<boolean>;
+
+  /**
+   * The live roles of the Person's account, empty where they hold none, read **without a
+   * lock** for the same reason. For the refusals a Network Admin's merge adds (decision 0519).
+   */
+  heldRolesWithin(executor: Transaction<Database>, personId: string): Promise<AccountRole[]>;
 
   /**
    * Disables the account inside the caller's transaction: every session and every link ends

@@ -17,7 +17,7 @@ import { getPersonDccAttendance } from '@/lib/dcc';
 import { directLeaderOf, getPastoralPath } from '@/lib/hierarchy';
 import { idempotencyKeyFor } from '@/lib/idempotency';
 import { getMergePreview, mergePerson } from '@/lib/merge';
-import { getMe, holdsWholeChurch } from '@/lib/me';
+import { getMe, holdsWide } from '@/lib/me';
 import { describeFailure } from '@/lib/messages';
 import { formatMobile } from '@/lib/mobile';
 import { EARLIEST_BIRTHDAY, getPerson } from '@/lib/people';
@@ -56,7 +56,8 @@ function Merge() {
   const [reason, setReason] = useState('');
 
   const me = useQuery({ queryKey: ['me'], queryFn: ({ signal }) => getMe(signal) });
-  const mayMerge = holdsWholeChurch(me.data, 'people.merge');
+  // The Admin, or a Network Admin in their Network (decision 0519).
+  const mayMerge = holdsWide(me.data, 'people.merge');
 
   const kept = useRecord(keptId);
   const other = useRecord(duplicate?.id ?? null);
@@ -101,7 +102,7 @@ function Merge() {
         {!me.isPending && !mayMerge ? (
           <div className="mt-6">
             <FailureNotice
-              failure={{ message: 'Only the Admin merges two records.', aboutInput: false }}
+              failure={{ message: 'Only an administrator merges two records.', aboutInput: false }}
             />
           </div>
         ) : (

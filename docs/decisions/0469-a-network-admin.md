@@ -38,6 +38,8 @@ or Pastora Geraldine's 12, on one account with their leader role. It amends Sect
    accounts; correcting sex; merging; a Title; backdating and closed weeks; settings and the
    Encounter dates; *Created in error*; direct creation of a Cell; the tree import; the Audit
    Log.
+   *Changed 2026-11-29: merging is no longer on this list. A Network Admin merges inside their
+   own Network, within limits (decision 0519).*
 7. **Records they read and do not change:** a Senior Pastor's, the whole-church Admin's and
    another Network Admin's. They edit their own basic details. A Network root's own DCC line
    and own SUYNL, Training and Conquest stay with the root and the whole-church Admin.
