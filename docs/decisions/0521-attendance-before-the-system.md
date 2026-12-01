@@ -73,9 +73,9 @@ corrected, the merged record being refused a save.
 - **Stored months.** A new row moves the month its effective week begins in, and every later
   stored month (decision 0320). That week is open when written, so no stored month is moved in
   practice, and the trigger keeps that from resting on the argument.
-- **A merged pair.** A row saved on a record others were merged into is marked
-  `replaces_merged`, and from it on, counts saved earlier on any record of the pair are not
-  read.
+- **A merged pair.** A row saved on a record others were merged into names them in
+  `replaces_records`, and their counts are not read beside it. A record merged in later is not
+  named, so its count is still compared by the larger count.
 - **Equipping.** Section 29 counts *Regular in DCC* and *Regular in a Cell Group* "as the
   person's own page counts them", so the counts reach the school's requirements too, and the
   requirement's line says how many were before the system.
