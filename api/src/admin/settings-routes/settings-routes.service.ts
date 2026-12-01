@@ -6,7 +6,7 @@ import { InvariantViolationError, ValidationFailedError } from '../../common/err
 import { boundLockWaitsWithin } from '../../database/person-lock';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service';
 import { DATABASE, type Db } from '../../database/database.module';
-import { SettingsService } from '../settings/settings.service';
+import { SettingsService, type BeforeSystemChangesBy } from '../settings/settings.service';
 
 import type { CurrentClaim } from '../../common/idempotency/current-idempotency.decorator';
 import type { Database } from '../../database/schema';
@@ -22,6 +22,10 @@ export type SettingsView = {
   dcc_calendar_through: string | null;
   /** The verse under Record's welcome, both null where none is shown. */
   record_verse: RecordVerse;
+  /** Whether a count of attendance before the system may be set (decision 0521). */
+  before_system_open: boolean;
+  /** Who may change a count already set (decision 0521). */
+  before_system_changes_by: BeforeSystemChangesBy;
 };
 
 /** A type, so it is assignable to `Json`. */
@@ -116,6 +120,49 @@ export class SettingsRoutesService {
     });
   }
 
+  /**
+   * `POST /settings/before-the-system/close` and `/reopen` (decision 0521). Unlike initial
+   * encoding, a close is not final: the Admin reopens it with a reason. Either is refused
+   * where it is already in that state, so nobody is told they did what somebody else had.
+   */
+  async setBeforeSystemOpen(
+    actor: Actor,
+    open: boolean,
+    reason: string | null,
+    claim: CurrentClaim,
+  ): Promise<SettingsView> {
+    const through = await this.calendar.horizon();
+
+    return this.db.transaction().execute(async (trx) => {
+      // A count being saved holds the row shared, so the wait is bounded (section 24).
+      await boundLockWaitsWithin(trx);
+      if (!(await this.settings.setBeforeSystemOpenWithin(trx, actor.accountId, open, reason))) {
+        throw new InvariantViolationError(
+          open ? 'Before the system is already open.' : 'Before the system is already closed.',
+        );
+      }
+      const response = await this.viewWithin(trx, through);
+      await this.idempotency.completeWithin(trx, { ...claim, status: 200, body: response });
+      return response;
+    });
+  }
+
+  /** `PATCH /settings/before-the-system/changes-by`. Setting what it holds is no change. */
+  async setBeforeSystemChangesBy(
+    actor: Actor,
+    value: BeforeSystemChangesBy,
+    claim: CurrentClaim,
+  ): Promise<SettingsView> {
+    const through = await this.calendar.horizon();
+
+    return this.db.transaction().execute(async (trx) => {
+      await this.settings.setBeforeSystemChangesByWithin(trx, actor.accountId, value);
+      const response = await this.viewWithin(trx, through);
+      await this.idempotency.completeWithin(trx, { ...claim, status: 200, body: response });
+      return response;
+    });
+  }
+
   private async viewWithin(
     executor: Db | Transaction<Database>,
     through: string | null,
@@ -126,6 +173,8 @@ export class SettingsRoutesService {
       dcc_calendar_start: await this.settings.dccCalendarStartWithin(executor),
       dcc_calendar_through: through,
       record_verse: await this.settings.recordVerseWithin(executor),
+      before_system_open: await this.settings.beforeSystemOpenWithin(executor),
+      before_system_changes_by: await this.settings.beforeSystemChangesByWithin(executor),
     };
   }
 }

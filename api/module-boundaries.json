@@ -63,6 +63,7 @@
     "settings": "admin",
     "suynl_lessons": "suynl",
     "training_graduations": "training",
+    "attendance_before_system": "attendance",
     "encounter_seasons": "training",
     "report_month_versions": "reporting",
     "report_snapshots": "reporting",

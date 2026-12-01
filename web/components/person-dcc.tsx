@@ -3,12 +3,14 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
+import { BeforeSystemNote } from '@/components/before-system';
 import { Button } from '@/components/ui/button';
 import { FailureNotice } from '@/components/ui/failure-notice';
 import { FRAME } from '@/components/ui/frame';
 import { Tag } from '@/components/ui/tag';
 import { TextLink } from '@/components/ui/text-link';
 import { ApiRequestError } from '@/lib/api-client';
+import { attendedLine } from '@/lib/before-system';
 import {
   classificationLabel,
   getPersonDccAttendance,
@@ -23,10 +25,12 @@ import { monthOpenUntilLabel } from '@/lib/weekly-deadline';
 /**
  * A person's DCC stage and the Sundays it is made from (SKILL.md section 9; decision 0247).
  *
- * **The stage sits beside the Sundays behind it and has no override.** Section 9 derives
- * classification from attendance and says not to let leaders maintain it by hand, so a
- * stage that looks wrong is changed by correcting the Sunday it comes from, which is
- * what each row opens.
+ * **The stage sits beside the Sundays behind it, and nobody sets it by hand.** Section 9
+ * derives classification from attendance and says not to let leaders maintain it, so a stage
+ * that looks wrong is changed by correcting the Sunday it comes from, which is what each row
+ * opens. The one other thing it counts is the Sundays attended before the system, which the
+ * Admin or a Network Admin records once with a reason (decision 0521), and the line under the
+ * stage says how many.
  *
  * **A Sunday later removed is listed and marked, not hidden.** It is not counted, and
  * saying so beside it explains a stage that would otherwise look one short.
@@ -38,8 +42,8 @@ import { monthOpenUntilLabel } from '@/lib/weekly-deadline';
  * Sundays it counts, and this month's Sundays attended out of section 9's N, with last
  * month's beside it, each naming its month and saying so while it is open. The month's Sundays are read under `dcc.view_subtree`
  * against the reader rather than the person, so a grant that reaches the person and not the
- * reader leaves the figure out and says so. There is no Cell card: nothing reads one person's Cell
- * attendance, a Cell record being read one meeting at a time (decision 0246).
+ * reader leaves the figure out and says so. The Cell stage is on the Cell Group card (decision
+ * 0521).
  */
 export function PersonDcc({ personId }: { personId: string }) {
   const headingId = useId();
@@ -95,8 +99,14 @@ export function PersonDcc({ personId }: { personId: string }) {
                   : 'No stage yet'}
               </p>
               <p className="text-muted mt-1 text-sm">
-                {sundaysAttended(attendance.data.pages[0].attended)}
+                {attendedLine(
+                  attendance.data.pages[0].attended,
+                  attendance.data.pages[0].before_system,
+                  'Sunday',
+                  'Sundays',
+                )}
               </p>
+              <BeforeSystemNote personId={personId} />
             </Card>
             <Card kicker={`Sundays in ${monthName(thisMonth)}`}>
               <MonthFigure
@@ -166,11 +176,6 @@ function openUntil(month: string): string {
   return monthOpenUntilLabel(month);
 }
 
-function sundaysAttended(attended: number): string {
-  return attended === 0
-    ? 'No Sundays attended yet'
-    : `${attended} ${attended === 1 ? 'Sunday' : 'Sundays'} attended`;
-}
 
 /**
  * "1 of 4": Sundays attended out of section 9's N, the month's Sundays that were not

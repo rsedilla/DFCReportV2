@@ -8,6 +8,7 @@ import { mergedCte, type MergedPairs } from '../common/merged-identity';
 
 import type { Database, NetworkName } from '../database/schema';
 import type { Transaction } from 'kysely';
+import { beforeSystemCte } from './before-system.sql';
 
 /**
  * One person's Cell attendance, reduced to what classification needs.
@@ -318,11 +319,15 @@ export class CellFiguresService {
         SELECT p.person_id, p.leader_ids, mg.absorbed_id
           FROM attended p
           JOIN merged mg ON mg.kept_id = p.person_id
-      )
-      SELECT r.person_id, count(DISTINCT m.id)::text AS lifetime, r.leader_ids
+      ),
+      ${beforeSystemCte('CELL', sql`${to}::date`)}
+      SELECT r.person_id,
+             (count(DISTINCT m.id) + coalesce(min(bs.before_count), 0))::text AS lifetime,
+             r.leader_ids
         FROM records r
         JOIN cell_attendance a ON a.person_id = r.record_id
         JOIN cell_meetings m ON m.id = a.cell_meeting_id
+        LEFT JOIN before_system bs ON bs.person_id = r.person_id
        WHERE a.present = true
          AND a.superseded_at IS NULL
          AND m.status IN ('HELD', 'RESCHEDULED')
@@ -472,6 +477,7 @@ export class CellFiguresService {
            AND m.reporting_month <= ${reportingMonth}::date
          GROUP BY p.person_id
       ),
+      ${beforeSystemCte('CELL', sql`(${reportingMonth}::date + interval '1 month' - interval '1 day')::date`)},
       month_meta AS (
         SELECT (SELECT count(*) FROM scoped)::text AS n,
                (now() < ${monthClosesAt(reportingMonth)}) AS open
@@ -480,9 +486,11 @@ export class CellFiguresService {
              month_meta.open,
              figures.person_id,
              figures.times_in_month::text AS times_in_month,
-             figures.lifetime_through_month::text AS lifetime_through_month
+             (figures.lifetime_through_month + coalesce(bs.before_count, 0))::text
+               AS lifetime_through_month
         FROM month_meta
         LEFT JOIN figures ON true
+        LEFT JOIN before_system bs ON bs.person_id = figures.person_id
     `.execute(options.executor ?? this.db);
 
     // `month_meta` selects two scalar subqueries and no table, so it is exactly one row,
