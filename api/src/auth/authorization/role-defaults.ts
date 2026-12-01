@@ -91,7 +91,8 @@ const ADMIN: RoleDefaults = {
   [Capability.PeopleManagePastoralAssignment]: ScopeType.WholeChurch,
   // Admin alone. Section 7: correcting sex moves a Person between Networks and
   // can change totals for periods already reported, which is the same reason
-  // people.merge and records.backdate_effective_date are Admin-only.
+  // records.backdate_effective_date is Admin-only. people.merge shares the reason, and since
+  // decision 0519 a Network Admin holds it too, inside one Network.
   [Capability.PeopleCorrectSex]: ScopeType.WholeChurch,
   // Admin alone (decision 0374): a title is the church's recognition of an office, given by
   // the Admin rather than by the leader encoding the person.
@@ -222,6 +223,10 @@ const NETWORK_ADMIN: RoleDefaults = {
   [Capability.PeopleEditBasic]: ScopeType.Network,
   [Capability.PeopleManageLifecycle]: ScopeType.Network,
   [Capability.PeopleManagePastoralAssignment]: ScopeType.Network,
+  // Merging, narrowed by `PeopleMergeService`'s refusals for a Network-scoped actor (decision
+  // 0519): the duplicate in their scope, holding no account but a Leader's, and neither record
+  // a Network Admin's, nor a record kept that is an Admin's or a Senior Pastor's.
+  [Capability.PeopleMerge]: ScopeType.Network,
   [Capability.DccViewSubtree]: ScopeType.Network,
   // Recording on a leader's behalf (decision 0469, point 5). No
   // `records.backdate_effective_date`, so a closed week stays the Admin's, and a Network

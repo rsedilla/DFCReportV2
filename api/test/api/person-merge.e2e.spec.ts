@@ -636,7 +636,7 @@ describe('Person Merge (section 3, decision 0408)', () => {
     });
   });
 
-  describe('who may merge (section 3: people.merge, Admin only)', () => {
+  describe('who may merge (section 3: people.merge, the Admin and a Network Admin)', () => {
     it('refuses a Leader at the capability, through both routes', async () => {
       const shown = await preview(manuelAccount, juan, juanAgain).expect(403);
       expect(shown.body.error.code).toBe('CAPABILITY_DENIED');
@@ -707,6 +707,240 @@ describe('Person Merge (section 3, decision 0408)', () => {
   // ---------------------------------------------------------------------------
   // 3. The absorbed record's page (point 14)
   // ---------------------------------------------------------------------------
+
+  // ---------------------------------------------------------------------------
+  // A Network Admin merging (decision 0519), and authorization case 14 (CLAUDE.md)
+  // ---------------------------------------------------------------------------
+
+  describe('a Network Admin merging (decision 0519)', () => {
+    let mensAdmin: TestAccount;
+    let mensAdminPerson: TestPerson;
+    let womensAdmin: TestAccount;
+    let wilma: TestPerson;
+
+    const by = (as: TestAccount, kept: TestPerson | string, duplicate: TestPerson | string) =>
+      merge(as, kept, {
+        duplicate_id: idOf(duplicate),
+        reason: 'Entered twice at the 2026 intake.',
+      });
+
+    const codes = (body: { refusals: { code: string }[] }) => body.refusals.map((r) => r.code);
+
+    /** A record under Mark holding an Admin account, inside the tree. */
+    const inTreeAdmin = async (): Promise<TestPerson> => {
+      const pablo = await createPerson(db, {
+        firstName: 'Pablo',
+        lastName: 'Reyes',
+        network: 'MENS',
+      });
+      await assignTo(db, pablo.id, mark.id);
+      await createAccount(app, db, { person: pablo, roles: ['ADMIN'] });
+      return pablo;
+    };
+
+    beforeEach(async () => {
+      mensAdminPerson = await createPerson(db, {
+        firstName: 'Nilo',
+        lastName: 'Ramos',
+        network: 'MENS',
+      });
+      mensAdmin = await createAccount(app, db, {
+        person: mensAdminPerson,
+        roles: ['NETWORK_ADMIN'],
+      });
+      const nora = await createPerson(db, {
+        firstName: 'Nora',
+        lastName: 'Lim',
+        network: 'WOMENS',
+      });
+      womensAdmin = await createAccount(app, db, { person: nora, roles: ['NETWORK_ADMIN'] });
+      wilma = await createPerson(db, { firstName: 'Wilma', lastName: 'Cruz', network: 'WOMENS' });
+      await assignTo(db, wilma.id, null);
+    });
+
+    // CLAUDE.md, Authorization test suite, case 14.
+    describe('inside and across Networks (authorization case 14)', () => {
+      it('merges two records of its own Network, disabling the duplicate’s Leader account', async () => {
+        const shown = await preview(mensAdmin, juan, juanAgain).expect(200);
+        expect(shown.body.refusals).toEqual([]);
+
+        const done = await by(mensAdmin, juan, juanAgain).expect(200);
+        expect(done.body.account_disabled).toBe(true);
+
+        const row = await db
+          .selectFrom('persons')
+          .select(['merged_into_id', 'merged_by'])
+          .where('id', '=', juanAgain.id)
+          .executeTakeFirstOrThrow();
+        expect(row.merged_into_id).toBe(juan.id);
+        expect(row.merged_by).toBe(mensAdmin.id);
+        const account = await db
+          .selectFrom('accounts')
+          .select('status')
+          .where('id', '=', juanAgainAccount.id)
+          .executeTakeFirstOrThrow();
+        expect(account.status).toBe('DISABLED');
+      });
+
+      it('refuses the other Network’s Network Admin a record kept outside their Network', async () => {
+        const shown = await preview(womensAdmin, juan, juanAgain).expect(403);
+        expect(shown.body.error.code).toBe('SCOPE_DENIED');
+        const refused = await by(womensAdmin, juan, juanAgain).expect(403);
+        expect(refused.body.error.code).toBe('SCOPE_DENIED');
+      });
+
+      it('refuses a duplicate in the other Network, through both routes, and merges nothing', async () => {
+        const shown = await preview(mensAdmin, juan, wilma).expect(403);
+        expect(shown.body.error.code).toBe('SCOPE_DENIED');
+        const refused = await by(mensAdmin, juan, wilma).expect(403);
+        expect(refused.body.error.code).toBe('SCOPE_DENIED');
+
+        const row = await db
+          .selectFrom('persons')
+          .select('merged_into_id')
+          .where('id', '=', wilma.id)
+          .executeTakeFirstOrThrow();
+        expect(row.merged_into_id).toBeNull();
+      });
+
+      it('refuses a duplicate in no Network as one outside its scope', async () => {
+        const nowhere = await db
+          .insertInto('persons')
+          .values({
+            id: randomUUID(),
+            first_name: 'Juan',
+            middle_name: null,
+            last_name: 'Reyes',
+            birth_date: null,
+            sex: 'MALE',
+            civil_status: 'SINGLE',
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await db
+          .insertInto('person_lifecycle')
+          .values({ person_id: nowhere.id, state: 'CURRENT', reason: null, started_at: EPOCH })
+          .execute();
+
+        const shown = await preview(mensAdmin, juan, nowhere.id).expect(403);
+        expect(shown.body.error.code).toBe('SCOPE_DENIED');
+        // The same answer as for a record that does not exist, so it says nothing of either.
+        const missing = await preview(mensAdmin, juan, randomUUID()).expect(403);
+        expect(missing.body.error).toEqual(shown.body.error);
+      });
+    });
+
+    describe('the records it may not merge', () => {
+      it('refuses a duplicate holding an account other than a Leader’s', async () => {
+        const pablo = await inTreeAdmin();
+
+        const shown = await preview(mensAdmin, juan, pablo).expect(200);
+        expect(codes(shown.body)).toEqual(['DUPLICATE_ACCOUNT']);
+        const refused = await by(mensAdmin, juan, pablo).expect(409);
+        expect(refused.body.error.code).toBe('INVARIANT_VIOLATION');
+
+        // The Admin's merge of the same pair is not limited so.
+        const admins = await preview(admin, juan, pablo).expect(200);
+        expect(admins.body.refusals).toEqual([]);
+      });
+
+      it('refuses a record kept that holds an Admin account', async () => {
+        const pablo = await inTreeAdmin();
+
+        const shown = await preview(mensAdmin, pablo, juanAgain).expect(200);
+        expect(codes(shown.body)).toEqual(['KEPT_READ_ONLY']);
+        const refused = await by(mensAdmin, pablo, juanAgain).expect(409);
+        expect(refused.body.error.code).toBe('INVARIANT_VIOLATION');
+      });
+
+      it('refuses a record kept that holds a Senior Pastor account and is no root', async () => {
+        const pablo = await createPerson(db, {
+          firstName: 'Pablo',
+          lastName: 'Reyes',
+          network: 'MENS',
+        });
+        await assignTo(db, pablo.id, mark.id);
+        nameSeniorPastors(app, [pablo.id]);
+        await createAccount(app, db, {
+          person: pablo,
+          roles: ['SENIOR_PASTOR'],
+          seniorPastorSlot: 1,
+        });
+
+        const shown = await preview(mensAdmin, pablo, juanAgain).expect(200);
+        expect(codes(shown.body)).toEqual(['KEPT_READ_ONLY']);
+      });
+
+      it('answers NOT_FOUND for a Registrar account’s record on either side (decision 0499)', async () => {
+        const rita = await createPerson(db, { firstName: 'Rita', lastName: 'Sy', network: 'MENS' });
+        await createAccount(app, db, { person: rita, roles: ['REGISTRAR'] });
+
+        const asDuplicate = await preview(mensAdmin, juan, rita).expect(404);
+        expect(asDuplicate.body.error.code).toBe('NOT_FOUND');
+        const asKept = await preview(mensAdmin, rita, juanAgain).expect(404);
+        expect(asKept.body.error.code).toBe('NOT_FOUND');
+        await by(mensAdmin, juan, rita).expect(404);
+      });
+
+      it('refuses a Registrar record in the other Network as anybody outside its scope', async () => {
+        const rosa = await createPerson(db, {
+          firstName: 'Rosa',
+          lastName: 'Go',
+          network: 'WOMENS',
+        });
+        await createAccount(app, db, { person: rosa, roles: ['REGISTRAR'] });
+
+        const shown = await preview(mensAdmin, juan, rosa).expect(403);
+        const missing = await preview(mensAdmin, juan, randomUUID()).expect(403);
+        expect(shown.body.error).toEqual(missing.body.error);
+        await by(mensAdmin, juan, rosa).expect(403);
+      });
+
+      it('refuses a Network root as the record kept, with or without an account', async () => {
+        const bare = await preview(mensAdmin, raymond, juanAgain).expect(200);
+        expect(codes(bare.body)).toEqual(['KEPT_READ_ONLY']);
+        const refused = await by(mensAdmin, raymond, juanAgain).expect(409);
+        expect(refused.body.error.code).toBe('INVARIANT_VIOLATION');
+
+        nameSeniorPastors(app, [raymond.id]);
+        await createAccount(app, db, {
+          person: raymond,
+          roles: ['SENIOR_PASTOR'],
+          seniorPastorSlot: 1,
+        });
+        const withAccount = await preview(mensAdmin, raymond, juanAgain).expect(200);
+        expect(codes(withAccount.body)).toEqual(['KEPT_READ_ONLY']);
+
+        // The Admin may keep a root's record (decision 0408, point 7).
+        const admins = await preview(admin, raymond, juanAgain).expect(200);
+        expect(admins.body.refusals).toEqual([]);
+        const row = await db
+          .selectFrom('persons')
+          .select('merged_into_id')
+          .where('id', '=', juanAgain.id)
+          .executeTakeFirstOrThrow();
+        expect(row.merged_into_id).toBeNull();
+      });
+
+      it('refuses a Network Admin’s record on either side, its own included', async () => {
+        const nico = await createPerson(db, {
+          firstName: 'Nico',
+          lastName: 'Tan',
+          network: 'MENS',
+        });
+        await createAccount(app, db, { person: nico, roles: ['NETWORK_ADMIN'] });
+
+        const own = await preview(mensAdmin, juan, mensAdminPerson).expect(200);
+        expect(codes(own.body)).toEqual(expect.arrayContaining(['DUPLICATE_ACCOUNT']));
+        const other = await preview(mensAdmin, juan, nico).expect(200);
+        expect(codes(other.body)).toEqual(['DUPLICATE_ACCOUNT']);
+        const kept = await preview(mensAdmin, nico, juanAgain).expect(200);
+        expect(codes(kept.body)).toEqual(['KEPT_READ_ONLY']);
+        const ownKept = await preview(mensAdmin, mensAdminPerson, juanAgain).expect(200);
+        expect(codes(ownKept.body)).toEqual(['KEPT_READ_ONLY']);
+      });
+    });
+  });
 
   describe("the absorbed record's page", () => {
     it('names the record kept, who merged it and when, and not why (point 18)', async () => {

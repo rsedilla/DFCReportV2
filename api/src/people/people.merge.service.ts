@@ -43,8 +43,19 @@ export interface MergeRefusal {
     | 'LEADS_A_CELL'
     | 'PASTORS_PEOPLE'
     | 'IN_THE_SCHOOL'
-    | 'EQUIPPING_ACCOUNT';
+    | 'EQUIPPING_ACCOUNT'
+    | 'DUPLICATE_ACCOUNT'
+    | 'KEPT_READ_ONLY';
   message: string;
+}
+
+/**
+ * Who is merging, for the refusals only a Network Admin meets (decision 0519). `withinNetwork`
+ * is true for an actor whose `people.merge` reaches one Network and not the whole church; the
+ * controller has already refused them a duplicate outside it.
+ */
+export interface MergeLimits {
+  withinNetwork: boolean;
 }
 
 type PersonRow = {
@@ -93,10 +104,11 @@ export class PeopleMergeService {
     keptId: string,
     duplicateId: string,
     actor: Actor,
+    limits: MergeLimits = { withinNetwork: false },
   ): Promise<{ refusals: MergeRefusal[] }> {
     return this.db.transaction().execute(async (trx) => {
       const { kept, duplicate } = await this.pair(trx, keptId, duplicateId);
-      return { refusals: await this.refusals(trx, kept, duplicate, actor) };
+      return { refusals: await this.refusals(trx, kept, duplicate, actor, limits) };
     });
   }
 
@@ -173,6 +185,7 @@ export class PeopleMergeService {
     input: { duplicateId: string; reason: string },
     actor: Actor,
     claim: CurrentClaim,
+    limits: MergeLimits = { withinNetwork: false },
   ): Promise<Record<string, unknown>> {
     const reason = input.reason.trim();
     if (reason === '') {
@@ -186,7 +199,7 @@ export class PeopleMergeService {
       await lockPersonsWithin(trx, [keptId, input.duplicateId]);
       const { kept, duplicate } = await this.pair(trx, keptId, input.duplicateId);
 
-      const refusals = await this.refusals(trx, kept, duplicate, actor);
+      const refusals = await this.refusals(trx, kept, duplicate, actor, limits);
       if (refusals.length > 0) {
         throw new InvariantViolationError(refusals[0].message, {
           refusals: refusals.map((refusal) => ({ code: refusal.code, message: refusal.message })),
@@ -317,6 +330,7 @@ export class PeopleMergeService {
     kept: PersonRow,
     duplicate: PersonRow,
     actor: Actor,
+    limits: MergeLimits,
   ): Promise<MergeRefusal[]> {
     const refusals: MergeRefusal[] = [];
     const duplicateName = `${composeName(duplicate)} (${duplicate.member_id})`;
@@ -436,6 +450,37 @@ export class PeopleMergeService {
         refusals.push({
           code: 'EQUIPPING_ACCOUNT',
           message: `${composeName(record)} (${record.member_id}) is a Registrar account, a record of its own on purpose. It is never merged into a person's own record, or the other way.`,
+        });
+      }
+    }
+
+    // **A Network Admin's limits** (owner rulings of 2026-11-29, decision 0519). The merge
+    // disables the duplicate's account, and a Network Admin disables only a Leader's (decision
+    // 0470). The record kept may not be one they read and never change (section 7). A
+    // Registrar's is refused above, to everyone.
+    if (limits.withinNetwork) {
+      const [duplicateRoles, keptRoles] = await Promise.all([
+        accounts.heldRolesWithin(executor, duplicate.id),
+        accounts.heldRolesWithin(executor, kept.id),
+      ]);
+      if (duplicateRoles.some((role) => role !== 'LEADER' && role !== 'REGISTRAR')) {
+        refusals.push({
+          code: 'DUPLICATE_ACCOUNT',
+          message: `${duplicateName} holds an account other than a Leader's. Only the Admin merges it away.`,
+        });
+      }
+      const keptAssignment = await this.hierarchy.openAssignmentOf(executor, kept.id);
+      const keptIsRoot = keptAssignment !== null && keptAssignment.leaderId === null;
+      // The records a Network Admin reads and never changes (section 7, decision 0519).
+      if (
+        keptIsRoot ||
+        keptRoles.some(
+          (role) => role === 'ADMIN' || role === 'SENIOR_PASTOR' || role === 'NETWORK_ADMIN',
+        )
+      ) {
+        refusals.push({
+          code: 'KEPT_READ_ONLY',
+          message: `${keptName} is a Network root's, an administrator's or a Senior Pastor's record. Only the Admin merges into it.`,
         });
       }
     }
