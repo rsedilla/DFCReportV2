@@ -324,6 +324,8 @@ export type AuditAction =
   | 'sex.corrected'
   | 'effective_date.backdated'
   | 'setting.changed'
+  // A count of attendance before the system set or changed, with its reason (decision 0521).
+  | 'attendance_before_system.recorded'
   // Section 21 lists "Account creation/activation/disablement" and "Role/permission
   // changes" as separate auditable actions, so each is a separate entry rather than
   // one describing a provisioning request: a reader searching for role grants must
@@ -799,7 +801,11 @@ export type SettingKey =
    */
   | 'dcc_calendar_start'
   /** The verse under Record's welcome, `{ text, reference }`, both null for none (decision 0425). */
-  | 'record_verse';
+  | 'record_verse'
+  /** Whether a count of attendance before the system may be set (decision 0521). */
+  | 'before_system_open'
+  /** Who changes a count already set: `ADMIN` or `ADMIN_AND_NETWORK_ADMINS` (decision 0521). */
+  | 'before_system_changes_by';
 
 export interface SettingsTable {
   key: SettingKey;
@@ -807,6 +813,27 @@ export interface SettingsTable {
   /** Null only for the system action that seeds the defaults (section 7). */
   updated_by: string | null;
   updated_at: ServerTimestamp;
+}
+
+/**
+ * Attendance before the system (SKILL.md sections 9 and 12, decision 0521), migration 0067.
+ * Append-only: a change is a new row, and a period reads the latest row whose
+ * `effective_week` begins on or before its last day.
+ */
+export interface AttendanceBeforeSystemTable {
+  id: Generated<string>;
+  person_id: string;
+  /** DCC Sundays before the system, 0 to 4, where 4 is "4 or more". */
+  dcc_count: number;
+  /** Cell Group meetings before the system, 0 to 4, where 4 is "4 or more". */
+  cell_count: number;
+  /** The Monday of the earliest week open when the row was saved (decision 0521). */
+  effective_week: string;
+  /** The records merged into this one when it was saved, whose counts it replaces (decision 0521). */
+  replaces_records: Generated<string[]>;
+  reason: string;
+  set_by: string;
+  set_at: ServerTimestamp;
 }
 
 /**
@@ -1407,6 +1434,7 @@ export interface Database {
   settings: SettingsTable;
   suynl_lessons: SuynlLessonsTable;
   training_graduations: TrainingGraduationsTable;
+  attendance_before_system: AttendanceBeforeSystemTable;
   conquest_confirmations: ConquestConfirmationsTable;
   encounter_seasons: EncounterSeasonsTable;
   equipping_classes: EquippingClassesTable;

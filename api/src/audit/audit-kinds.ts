@@ -40,6 +40,7 @@ export const KIND_OF_ACTION: Record<AuditAction, Exclude<AuditKind, 'EVERYTHING'
   'pastoral_assignment.transferred': 'MOVES',
   'cell_membership.moved': 'MOVES',
   'setting.changed': 'SETTINGS',
+  'attendance_before_system.recorded': 'ATTENDANCE',
   'encounter_season.created': 'SETTINGS',
   'encounter_season.changed': 'SETTINGS',
   'account.created': 'ACCOUNTS',

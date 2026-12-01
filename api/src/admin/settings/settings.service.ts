@@ -7,6 +7,9 @@ import { type Db } from '../../database/database.module';
 import type { Database, Json, SettingKey } from '../../database/schema';
 import type { Transaction } from 'kysely';
 
+/** Who may change a count of attendance before the system already set (decision 0521). */
+export type BeforeSystemChangesBy = 'ADMIN' | 'ADMIN_AND_NETWORK_ADMINS';
+
 /**
  * The church-wide operational settings (SKILL.md section 7, `settings.manage`).
  *
@@ -296,6 +299,122 @@ export class SettingsService {
       targetId: 'record_verse',
       before: { value: previous },
       after: { value: verse },
+    });
+
+    return true;
+  }
+
+  /**
+   * Whether a count of attendance before the system may be set or changed (decision 0521),
+   * **read under a shared lock on its row**, as the encoding phase is for an operation it
+   * permits: a close in flight is waited for, so a count saved alongside it either commits
+   * first or is refused.
+   */
+  async beforeSystemOpenSharedWithin(transaction: Transaction<Database>): Promise<boolean> {
+    const row = await transaction
+      .selectFrom('settings')
+      .select('value')
+      .where('key', '=', 'before_system_open')
+      .forShare()
+      .executeTakeFirst();
+
+    if (row === undefined) {
+      throw new Error(
+        'The setting `before_system_open` is missing. Migration 0067 seeds it, so an absent ' +
+          'row means the database is not fully migrated. Run `npm run migrate:up`.',
+      );
+    }
+    return row.value === true;
+  }
+
+  /** Whether counts may be set, read without a lock, for the Settings tab (decision 0521). */
+  async beforeSystemOpenWithin(executor: Db | Transaction<Database>): Promise<boolean> {
+    return (await this.readFlag(executor, 'before_system_open')) === true;
+  }
+
+  /**
+   * Who may change a count already set (decision 0521): the Admin alone, or the Admin and
+   * Network Admins, each in their own Network. Setting a count the first time is not
+   * governed by this. A value that is neither is refused rather than read as either.
+   */
+  async beforeSystemChangesByWithin(
+    executor: Db | Transaction<Database>,
+  ): Promise<BeforeSystemChangesBy> {
+    const value = await this.readFlag(executor, 'before_system_changes_by');
+
+    if (value !== 'ADMIN' && value !== 'ADMIN_AND_NETWORK_ADMINS') {
+      throw new Error('The setting `before_system_changes_by` is not a known value.');
+    }
+    return value;
+  }
+
+  /**
+   * Close or reopen the setting of counts (decision 0521), and audit it. A reopening carries
+   * the reason the Admin gave; a close carries none (owner, 2026-12-01). The update names the
+   * value it replaces, so of two administrators doing the same together one does it and the
+   * other is told. Returns whether it wrote.
+   */
+  async setBeforeSystemOpenWithin(
+    transaction: Transaction<Database>,
+    actorId: string,
+    open: boolean,
+    reason: string | null,
+  ): Promise<boolean> {
+    await this.lockWithin(transaction, 'before_system_open');
+
+    const changed = await transaction
+      .updateTable('settings')
+      .set({ value: sql<Json>`to_jsonb(${open}::boolean)`, updated_at: sql<Date>`now()` })
+      .where('key', '=', 'before_system_open')
+      .where(sql<boolean>`value = to_jsonb(${!open}::boolean)`)
+      .executeTakeFirst();
+
+    if (changed.numUpdatedRows === 0n) {
+      return false;
+    }
+
+    await this.audit.writeWithin(transaction, {
+      actorId,
+      action: 'setting.changed',
+      targetType: 'setting',
+      targetId: 'before_system_open',
+      before: { value: !open },
+      after: { value: open },
+      reason,
+    });
+
+    return true;
+  }
+
+  /**
+   * Change who may change a count already set (decision 0521), and audit it, or, where it
+   * already holds that value, do neither. Returns whether it wrote.
+   */
+  async setBeforeSystemChangesByWithin(
+    transaction: Transaction<Database>,
+    actorId: string,
+    value: BeforeSystemChangesBy,
+  ): Promise<boolean> {
+    await this.lockWithin(transaction, 'before_system_changes_by');
+    const previous = await this.beforeSystemChangesByWithin(transaction);
+
+    if (previous === value) {
+      return false;
+    }
+
+    await transaction
+      .updateTable('settings')
+      .set({ value: sql<Json>`to_jsonb(${value}::text)`, updated_at: sql<Date>`now()` })
+      .where('key', '=', 'before_system_changes_by')
+      .execute();
+
+    await this.audit.writeWithin(transaction, {
+      actorId,
+      action: 'setting.changed',
+      targetType: 'setting',
+      targetId: 'before_system_changes_by',
+      before: { value: previous },
+      after: { value },
     });
 
     return true;

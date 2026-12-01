@@ -515,6 +515,7 @@ export const DCC_PAGE_ONE = {
   person_id: PERSON_IN_SCOPE.id,
   classification: 'REGULAR',
   attended: 6,
+  before_system: 0,
   data: [
     { event_id: '5a000000-0000-4000-8000-000000000001', event_date: '2026-09-13', present: true, removed: false },
     { event_id: '5a000000-0000-4000-8000-000000000002', event_date: '2026-09-06', present: false, removed: false },
@@ -572,6 +573,63 @@ export async function mockPeople(page: Page): Promise<void> {
   await page.route('**/api/v1/dcc/people/*/attendance*', (route) =>
     route.fulfill(json(route.request().url().includes('cursor=') ? DCC_PAGE_TWO : DCC_PAGE_ONE)),
   );
+
+  // The Cell stage (decision 0521): two meetings recorded, none before the system.
+  await page.route('**/api/v1/cells/people/*/attendance', (route) =>
+    route.fulfill(
+      json({
+        person_id: PERSON_IN_SCOPE.id,
+        attended: 2,
+        before_system: 0,
+        classification: '2ND_TIMER',
+      }),
+    ),
+  );
+}
+
+/**
+ * The count before the system for `PERSON_IN_SCOPE` (decision 0521), as the Admin or a
+ * Network Admin reads it, and the saves made, recorded with their bodies. Installed after
+ * `mockPeople`.
+ */
+export async function mockBeforeSystem(
+  page: Page,
+  answer: Partial<{
+    dcc_count: number;
+    cell_count: number;
+    set: { by: { person_id: string | null; name: string }; at: string; reason: string } | null;
+    version: number;
+    open: boolean;
+    may_change: boolean;
+  }> = {},
+): Promise<{ saves: unknown[] }> {
+  const saves: unknown[] = [];
+  let current = {
+    person_id: PERSON_IN_SCOPE.id,
+    dcc_count: 0,
+    cell_count: 0,
+    set: null as { by: { person_id: string | null; name: string }; at: string; reason: string } | null,
+    version: 0,
+    open: true,
+    may_change: true,
+    ...answer,
+  };
+  await page.route('**/api/v1/people/*/before-the-system', (route) => {
+    const request = route.request();
+    if (request.method() === 'PUT') {
+      const body = request.postDataJSON() as { dcc_count: number; cell_count: number; reason: string };
+      saves.push(body);
+      current = {
+        ...current,
+        dcc_count: body.dcc_count,
+        cell_count: body.cell_count,
+        version: current.version + 1,
+        set: { by: { person_id: null, name: 'Nora Cruz' }, at: '2026-12-01T02:00:00Z', reason: body.reason },
+      };
+    }
+    return route.fulfill(json(current));
+  });
+  return { saves };
 }
 
 /** Three people a new-Cell request may name as members (decision 0353). */
@@ -1277,6 +1335,8 @@ export async function mockSettings(
     dcc_calendar_start: '2025-01-05',
     dcc_calendar_through: '2027-10-31',
     record_verse: RECORD_VERSE as { text: string | null; reference: string | null },
+    before_system_open: true,
+    before_system_changes_by: 'ADMIN_AND_NETWORK_ADMINS' as 'ADMIN' | 'ADMIN_AND_NETWORK_ADMINS',
   };
   await page.route('**/api/v1/settings**', (route) => {
     const request = route.request();
@@ -1289,6 +1349,13 @@ export async function mockSettings(
       current = { ...current, record_verse: request.postDataJSON() as typeof current.record_verse };
     } else if (path.endsWith('/cell-attention-months')) {
       current = { ...current, cell_attention_months: (request.postDataJSON() as { months: number }).months };
+    } else if (path.endsWith('/before-the-system/close')) {
+      current = { ...current, before_system_open: false };
+    } else if (path.endsWith('/before-the-system/reopen')) {
+      current = { ...current, before_system_open: true };
+    } else if (path.endsWith('/before-the-system/changes-by')) {
+      const body = request.postDataJSON() as { changes_by: typeof current.before_system_changes_by };
+      current = { ...current, before_system_changes_by: body.changes_by };
     } else {
       current = { ...current, initial_encoding_open: false };
     }

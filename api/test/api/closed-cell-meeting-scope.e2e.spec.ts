@@ -80,47 +80,30 @@ describe('a closed Cell meeting resolves per record (section 7)', () => {
     nestor = await createPerson(db, { firstName: 'Nestor', network: 'MENS' });
     await assignTo(db, nestor.id, root.id);
 
-    // **Two consecutive meetings inside a month whose submission window is still open**,
-    // anchored on the *first day of that month* rather than on the most recent Saturday.
+    // **Two consecutive meetings, a week apart, that have both happened and can both still be
+    // recorded**: two and one weeks before today.
     //
     // Section 7's exception covers "recording or correcting a Cell meeting whose month's
     // submission window is still open", and once the window shuts "that too resolves
-    // through nobody". So both dates have to sit in an open month, and a month closes at
-    // the end of the 7th of the next one (sections 9 and 13, decision 0170).
+    // through nobody". Since decision 0335 a record's window is its own week's: it closes 35
+    // days after the week's Monday at noon, and a month only when its last week does. Two
+    // and one weeks back are always past and always in a week with more than two weeks left.
     //
-    // **The previous version took the two most recent Saturdays and was red for four days
-    // of every month.** On the 8th the earlier Saturday is still in the month that shut the
-    // night before, so section 7 correctly resolved it through nobody and five cases here
-    // asserted 200 against a 403. Its own comment said a fixed pair "would start failing on
-    // the day the month it names closes" -- which is the right worry, and the clock-relative
-    // pair inherited it by crossing the same boundary.
+    // **The earlier versions were anchored on the month and went red each month.** The first
+    // took the two most recent Saturdays and failed on the 8th, when the earlier one sat in
+    // the month that had just shut. The second anchored on the 1st of the open month, which
+    // held while a whole month closed on the 7th and failed from 30 November 2026, when the
+    // first weeks under the weekly rule began to close: on the first days of a month, the 1st
+    // of the previous month is in a week that has closed.
     //
-    // The floor of the open window is the first of the previous month through the 7th, and
-    // the first of the current month from the 8th. Anchoring there gives two dates seven
-    // days apart that are both past and both open, on every day of every month:
-    //
-    // - on the 8th, the window is exactly eight days old, so days 1 and 8 are the only pair
-    //   that fits -- which is why the anchor is the floor and not today;
-    // - through the 7th, the previous month supplies both with weeks to spare.
-    //
-    // **The weekday follows from the anchor rather than being chosen**, because a meeting is
+    // **The weekday follows from the dates rather than being chosen**, because a meeting is
     // identified by its Cell and its scheduled date (section 13) and only exists on a day the
-    // Cell's schedule names. Saturday cannot be assumed: days 1 and 8 are whatever weekday
-    // the month opened on.
+    // Cell's schedule names.
     const days = await sql<{ earlier: string; recent: string; iso_dow: number }>`
-      SELECT to_char(opens, 'YYYY-MM-DD')                     AS earlier,
-             to_char(opens + interval '7 days', 'YYYY-MM-DD') AS recent,
-             EXTRACT(ISODOW FROM opens)::int                  AS iso_dow
-        FROM (
-          SELECT date_trunc(
-                   'month',
-                   CASE
-                     WHEN EXTRACT(DAY FROM today)::int <= 7 THEN today - interval '1 month'
-                     ELSE today
-                   END
-                 )::date AS opens
-            FROM (SELECT (now() AT TIME ZONE 'Asia/Manila')::date AS today) AS t
-        ) AS s
+      SELECT to_char(today - 14, 'YYYY-MM-DD')    AS earlier,
+             to_char(today - 7, 'YYYY-MM-DD')     AS recent,
+             EXTRACT(ISODOW FROM today - 14)::int AS iso_dow
+        FROM (SELECT (now() AT TIME ZONE 'Asia/Manila')::date AS today) AS t
     `.execute(db);
 
     marksMeeting = days.rows[0].earlier;
