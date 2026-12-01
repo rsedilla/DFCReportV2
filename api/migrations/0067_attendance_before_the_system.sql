@@ -8,11 +8,16 @@
 -- Admin or a Network Admin with a reason. A person's DCC and Cell stages count it with
 -- the attendance recorded here.
 --
--- Append-only: a change is a new row, and the row a month reads is the latest one whose
--- `effective_month` is that month or earlier. `effective_month` is the earliest month
--- still open when the row was saved, so no closed month ever reads a row written after it
--- closed (owner, "open months only"). Nothing is updated or deleted, so the history of
+-- Append-only: a change is a new row, and the row a period reads is the latest one whose
+-- `effective_week` begins on or before the period's last day. `effective_week` is the
+-- Monday of the earliest week still open when the row was saved, so no closed week, and so
+-- no closed month, ever reads a row written after it closed (owner, "open months only",
+-- and "A" on closed weeks, 2026-12-02). Nothing is updated or deleted, so the history of
 -- who set what, when and why stays on the table as well as in the audit log.
+--
+-- `replaces_merged` marks a count saved on a record that others had been merged into: it
+-- replaces the counts those records carried (owner, "A" on merged pairs, 2026-12-02).
+-- Without it a merged pair reads the larger of each record's own count.
 --
 -- Two church-wide settings go with it: whether counts may be set at all
 -- (`before_system_open`, closed and reopened by the Admin), and who may change a count
@@ -26,15 +31,17 @@ CREATE TABLE attendance_before_system (
   person_id       uuid NOT NULL REFERENCES persons(id),
   dcc_count       smallint NOT NULL,
   cell_count      smallint NOT NULL,
-  effective_month date NOT NULL,
+  effective_week  date NOT NULL,
+  replaces_merged boolean NOT NULL DEFAULT false,
   reason          text NOT NULL,
   set_by          uuid NOT NULL REFERENCES accounts(id),
   set_at          timestamptz NOT NULL DEFAULT now(),
 
   CONSTRAINT attendance_before_system_dcc_count CHECK (dcc_count BETWEEN 0 AND 4),
   CONSTRAINT attendance_before_system_cell_count CHECK (cell_count BETWEEN 0 AND 4),
-  CONSTRAINT attendance_before_system_month_is_first
-    CHECK (effective_month = date_trunc('month', effective_month)::date),
+  -- A week begins on Monday (decision 0054).
+  CONSTRAINT attendance_before_system_week_is_monday
+    CHECK (EXTRACT(ISODOW FROM effective_week) = 1),
   -- `~ '\S'` with `IS NOT NULL` beside it, as on the Growth tables (migration 0018).
   CONSTRAINT attendance_before_system_has_reason CHECK (reason IS NOT NULL AND reason ~ '\S')
 );
@@ -57,13 +64,14 @@ CREATE TRIGGER attendance_before_system_append_only
   FOR EACH ROW EXECUTE FUNCTION refuse_change_to_attendance_before_system();
 
 -- A stored month is cleared by what can move it (section 20, decision 0320). A new row
--- moves its effective month and every later one. Its effective month is open when it is
--- written, so no stored month is ever moved by it in practice; the trigger is here so the
--- guarantee rests on the database rather than on that reasoning.
+-- moves the month its effective week begins in and every later one. That week is open when
+-- the row is written, so its month is too, and no stored month is ever moved by it in
+-- practice; the trigger is here so the guarantee rests on the database rather than on that
+-- reasoning.
 CREATE FUNCTION report_months_move_before_system() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM report_months_move_from(NEW.effective_month);
+  PERFORM report_months_move_from(NEW.effective_week);
   RETURN NULL;
 END
 $$;

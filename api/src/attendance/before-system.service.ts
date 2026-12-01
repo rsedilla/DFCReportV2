@@ -15,7 +15,8 @@ import {
 import { VersionConflictError } from '../common/errors/version-conflict';
 import { IdempotencyService } from '../common/idempotency/idempotency.service';
 import { sameId } from '../common/identifiers';
-import { currentReportingMonth, isMonthOpen } from '../common/time/submission-window';
+import { databaseNow, recordClosesAt, weekStartOf } from '../common/time/submission-window';
+import { manilaDayOf } from '../common/time/manila';
 import { DATABASE, type Db } from '../database/database.module';
 import { lockPersonsWithin } from '../database/person-lock';
 import { PeopleReadService } from '../people/people.read.service';
@@ -51,13 +52,20 @@ export type BeforeSystemView = {
   may_change: boolean;
 };
 
+/**
+ * A person's count as their stage reads it now, across the record kept and every record
+ * merged into it (decision 0521), with the newest row saved for any of them.
+ */
 interface Latest {
   dcc_count: number;
   cell_count: number;
   reason: string;
   set_by: string;
   set_at: Date;
+  /** How many counts have been saved across the pair, which a change sends back. */
   version: number;
+  /** Whether records were merged into this one, so a save replaces their counts. */
+  merged: boolean;
 }
 
 interface Reader {
@@ -79,6 +87,11 @@ interface Reader {
  * **A count already set is changed by the Admin, and by a Network Admin only while the
  * Settings switch says so** (owner, 2026-12-01). Nobody sets or changes one while the Admin
  * has closed it.
+ *
+ * **A merged pair is one count** (owner, 2026-12-02): what is read, versioned and compared
+ * here is the count the stage uses, the larger of the records' own, and a save on the record
+ * kept replaces them all. So a count a duplicate carried in by mistake can be corrected, and
+ * the switch reaches a pair whose count came from the duplicate.
  */
 @Injectable()
 export class BeforeSystemService {
@@ -108,9 +121,9 @@ export class BeforeSystemService {
    * `PUT /api/v1/people/{id}/before-the-system`. Saves a new row, never changes one. A save
    * that changes neither count writes nothing (decision 0442).
    *
-   * **The row takes effect from the earliest month still open** (owner, "open months only"):
-   * last month while its last week is open, otherwise this month. A closed month keeps the
-   * stages it was reported with.
+   * **The row takes effect from the earliest week still open** (owner, "open months only",
+   * and on closed weeks, 2026-12-02), so a closed week and a closed month keep the stages they
+   * were reported with.
    */
   async set(
     actor: Actor,
@@ -163,9 +176,7 @@ export class BeforeSystemService {
         latest.cell_count === body.cell_count;
 
       if (!unchanged) {
-        const thisMonth = await currentReportingMonth(trx);
-        const lastMonth = monthBefore(thisMonth);
-        const effectiveMonth = (await isMonthOpen(trx, lastMonth)) ? lastMonth : thisMonth;
+        const effectiveWeek = await this.earliestOpenWeekWithin(trx);
 
         await trx
           .insertInto('attendance_before_system')
@@ -173,7 +184,8 @@ export class BeforeSystemService {
             person_id: personId,
             dcc_count: body.dcc_count,
             cell_count: body.cell_count,
-            effective_month: effectiveMonth,
+            effective_week: effectiveWeek,
+            replaces_merged: latest?.merged ?? false,
             reason: body.reason,
             set_by: actor.accountId,
           })
@@ -189,7 +201,7 @@ export class BeforeSystemService {
           after: {
             dcc_count: body.dcc_count,
             cell_count: body.cell_count,
-            effective_month: effectiveMonth,
+            effective_week: effectiveWeek,
           },
           reason: body.reason,
         });
@@ -290,22 +302,61 @@ export class BeforeSystemService {
     return { isAdmin: false };
   }
 
-  /** The count in force on this record now, and how many have been saved for it. */
-  private async latestWithin(
-    executor: Db | Transaction<Database>,
-    personId: string,
-  ): Promise<Latest | null> {
-    const row = await executor
-      .selectFrom('attendance_before_system')
-      .select(['dcc_count', 'cell_count', 'reason', 'set_by', 'set_at'])
-      .select(sql<number>`(count(*) OVER ())::int`.as('version'))
-      .where('person_id', '=', personId)
-      .orderBy('set_at', 'desc')
-      .orderBy('id', 'desc')
-      .limit(1)
-      .executeTakeFirst();
+  /**
+   * The count a person's stage reads now, across the record kept and every record merged into
+   * it, by the rule every figure applies ({@link beforeSystemCte}); how many counts have been
+   * saved across them; and the newest of those rows, for who set it, when and why.
+   */
+  private async latestWithin(trx: Transaction<Database>, personId: string): Promise<Latest | null> {
+    const pairs = await this.people.mergedPairsWithin(trx);
+    const absorbed = pairs.absorbed.filter((_, index) => sameId(pairs.kept[index], personId));
+    const records = [personId, ...absorbed];
 
-    return row ?? null;
+    const result = await sql<{
+      dcc_count: number;
+      cell_count: number;
+      reason: string;
+      set_by: string;
+      set_at: Date;
+      version: number;
+    }>`
+      WITH records AS (
+        SELECT ${personId}::uuid AS person_id, record_id
+          FROM unnest(${records}::uuid[]) AS record_id
+      ),
+      ${beforeSystemCte('DCC', sql`'infinity'::date`, 'dcc_before')},
+      ${beforeSystemCte('CELL', sql`'infinity'::date`, 'cell_before')},
+      saved AS (
+        SELECT * FROM attendance_before_system WHERE person_id = ANY (${records}::uuid[])
+      )
+      SELECT coalesce((SELECT before_count FROM dcc_before), 0)::int AS dcc_count,
+             coalesce((SELECT before_count FROM cell_before), 0)::int AS cell_count,
+             newest.reason,
+             newest.set_by,
+             newest.set_at,
+             (SELECT count(*) FROM saved)::int AS version
+        FROM (SELECT * FROM saved ORDER BY set_at DESC, id DESC LIMIT 1) AS newest
+    `.execute(trx);
+
+    const row = result.rows[0];
+    return row === undefined ? null : { ...row, merged: absorbed.length > 0 };
+  }
+
+  /**
+   * The Monday of the earliest week still open (owner, 2026-12-02): a week is open until 35
+   * days after its Monday at noon, and weeks close in order, so this steps back from this
+   * week while the week before is open. It never reaches a week that has closed.
+   */
+  private async earliestOpenWeekWithin(trx: Transaction<Database>): Promise<string> {
+    const now = await databaseNow(trx);
+    let week = weekStartOf(manilaDayOf(now));
+    for (;;) {
+      const before = shiftDay(week, -7);
+      if (now.getTime() >= recordClosesAt(before).getTime()) {
+        return week;
+      }
+      week = before;
+    }
   }
 
   private async viewWithin(
@@ -380,9 +431,8 @@ export class BeforeSystemService {
   }
 }
 
-/** The reporting month before `month`, both `YYYY-MM-01`. */
-function monthBefore(month: string): string {
-  const [year, number] = month.split('-').map(Number);
-  const date = new Date(Date.UTC(year, number - 2, 1));
-  return date.toISOString().slice(0, 10);
+/** A day moved by a number of days, both `YYYY-MM-DD`. */
+function shiftDay(day: string, days: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
 }

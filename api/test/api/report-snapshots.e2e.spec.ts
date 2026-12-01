@@ -287,8 +287,8 @@ describe('stored closed months (section 20, decision 0320)', () => {
     });
 
     it('attendance_before_system: a count taking effect in June', async () => {
-      // Saved through the route, a count takes effect from a month still open, which no
-      // stored month is; the trigger moves its month and later ones all the same
+      // Saved through the route, a count takes effect from a week still open, which no
+      // stored month holds; the trigger moves its month and later ones all the same
       // (decision 0521).
       expect(
         await versionsAfter((trx) =>
@@ -298,7 +298,8 @@ describe('stored closed months (section 20, decision 0320)', () => {
               person_id: mark.id,
               dcc_count: 2,
               cell_count: 0,
-              effective_month: JUNE,
+              // 1 June 2026 is a Monday, the first week of June.
+              effective_week: JUNE,
               reason: 'In DCC since 2019.',
               set_by: admin.id,
             })

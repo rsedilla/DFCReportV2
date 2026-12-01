@@ -2,8 +2,17 @@ import { randomUUID } from 'node:crypto';
 
 import request from 'supertest';
 
+import { DccFiguresService } from '../../src/attendance/dcc-figures.service';
+import { recordClosesAt } from '../../src/common/time/submission-window';
 import { createTestDb, truncateAll } from '../setup/database';
-import { assignTo, createAccount, createPerson, createTestApp } from '../setup/fixtures';
+import {
+  addCellMember,
+  assignTo,
+  createAccount,
+  createCell,
+  createPerson,
+  createTestApp,
+} from '../setup/fixtures';
 
 import type { INestApplication } from '@nestjs/common';
 import type { Kysely } from 'kysely';
@@ -315,14 +324,22 @@ describe('attendance before the system (decision 0521)', () => {
         .execute();
     }
 
-    async function countFrom(person: TestPerson, month: string, dcc: number, cell = 0) {
+    /** A count taking effect from the week beginning `monday`. */
+    async function countFrom(
+      person: TestPerson,
+      monday: string,
+      dcc: number,
+      cell = 0,
+      replacesMerged = false,
+    ) {
       await db
         .insertInto('attendance_before_system')
         .values({
           person_id: person.id,
           dcc_count: dcc,
           cell_count: cell,
-          effective_month: month,
+          effective_week: monday,
+          replaces_merged: replacesMerged,
           reason: 'Set for the test.',
           set_by: admin.id,
         })
@@ -340,9 +357,9 @@ describe('attendance before the system (decision 0521)', () => {
     it('a month reads the latest count whose month is that month or earlier', async () => {
       await attendSunday('2026-03-08');
       await attendSunday('2026-05-10');
-      // Saved first, from March: one Sunday before. Then from May: four or more.
-      await countFrom(winnie, '2026-03-01', 1);
-      await countFrom(winnie, '2026-05-01', 4);
+      // Saved first, from March's first week: one Sunday before. Then from May's: four or more.
+      await countFrom(winnie, '2026-03-02', 1);
+      await countFrom(winnie, '2026-05-04', 4);
 
       // March: one recorded and one before, a 2nd Timer. The May count does not reach back.
       expect(await classification('2026-03-01')).toMatchObject({ second_timer: 1, vip: 0 });
@@ -398,8 +415,8 @@ describe('attendance before the system (decision 0521)', () => {
 
     it('a merged pair takes the larger count, each count on its own', async () => {
       const duplicate = await createPerson(db, { firstName: 'Winifred', network: 'WOMENS' });
-      await countFrom(winnie, '2026-03-01', 1, 4);
-      await countFrom(duplicate, '2026-03-01', 3, 0);
+      await countFrom(winnie, '2026-03-02', 1, 4);
+      await countFrom(duplicate, '2026-03-02', 3, 0);
       await db
         .updateTable('persons')
         .set({ merged_into_id: winnie.id, merged_at: new Date(), merge_reason: 'Recorded twice' })
@@ -417,6 +434,157 @@ describe('attendance before the system (decision 0521)', () => {
         .set('Authorization', `Bearer ${admin.accessToken}`)
         .expect(200);
       expect(cell.body.before_system).toBe(4);
+    });
+
+    it('a closed week keeps its stage when a count takes effect later in its month', async () => {
+      await attendSunday('2026-03-08');
+      await attendSunday('2026-03-22');
+      // Four or more, taking effect from the week of 16 March: the week of 2 March had closed.
+      await countFrom(winnie, '2026-03-16', 4);
+
+      const figures = app.get(DccFiguresService);
+      const noMerges = { absorbed: [], kept: [] };
+      const lifetime = async (from: string, to: string) =>
+        (await figures.rangeFigures(db, from, to, undefined, noMerges)).people.find(
+          (person) => person.personId === winnie.id,
+        )?.lifetimeThroughMonth;
+
+      // The week of 2 March: one Sunday, and no count yet.
+      expect(await lifetime('2026-03-02', '2026-03-08')).toBe(1);
+      // The week of 16 March: two Sundays and four before.
+      expect(await lifetime('2026-03-16', '2026-03-22')).toBe(6);
+      // The month reads the count, its last day being after the count's week began.
+      expect(await classification('2026-03-01')).toMatchObject({ regular: 1 });
+    });
+
+    it('a count saved through the route takes effect from the earliest week still open', async () => {
+      await save(admin, winnie, { dcc_count: 2, cell_count: 0 }).expect(200);
+      const [row] = await rowsOf(winnie);
+      const now = Date.now();
+      const monday = row.effective_week;
+      const before = new Date(`${monday}T00:00:00Z`);
+      before.setUTCDate(before.getUTCDate() - 7);
+
+      expect(new Date(`${monday}T00:00:00Z`).getUTCDay()).toBe(1);
+      // Its own week is open, and the week before it has closed.
+      expect(now).toBeLessThan(recordClosesAt(monday).getTime());
+      expect(now).toBeGreaterThanOrEqual(
+        recordClosesAt(before.toISOString().slice(0, 10)).getTime(),
+      );
+    });
+
+    it('a Cell report still adds up at Cell scope and over the church', async () => {
+      const leader = await createPerson(db, { firstName: 'Lorna', network: 'WOMENS' });
+      await assignTo(db, leader.id, womensRoot.id);
+      const cell = await createCell(db, {
+        leader,
+        dayOfWeek: 6,
+        createdAt: new Date('2026-01-01T00:00:00+08:00'),
+      });
+      const tess = await addCellMember(db, cell, { firstName: 'Tess', under: leader.id });
+      const vina = await addCellMember(db, cell, { firstName: 'Vina', under: leader.id });
+
+      for (const [day, present] of [
+        ['2026-03-07', [tess, vina]],
+        ['2026-03-14', [tess]],
+      ] as [string, TestPerson[]][]) {
+        const monday = new Date(`${day}T00:00:00Z`);
+        monday.setUTCDate(monday.getUTCDate() - 5);
+        const meeting = await db
+          .insertInto('cell_meetings')
+          .values({
+            cell_id: cell.id,
+            scheduled_date: day,
+            scheduled_time: '19:00',
+            week_starting: monday.toISOString().slice(0, 10),
+            reporting_month: '2026-03-01',
+            status: 'HELD',
+            responsible_leader_id: leader.id,
+            submitted_by: admin.id,
+            submitted_at: new Date(`${day}T21:00:00+08:00`),
+          } as never)
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        for (const person of [tess, vina]) {
+          await db
+            .insertInto('cell_attendance')
+            .values({
+              cell_meeting_id: meeting.id,
+              person_id: person.id,
+              present: present.includes(person),
+              recorded_by: admin.id,
+            })
+            .execute();
+        }
+      }
+      // Tess attended four or more before the system; Vina none.
+      await countFrom(tess, '2026-03-02', 0, 4);
+
+      const sum = (values: Record<string, number>) =>
+        Object.values(values).reduce((total, value) => total + value, 0);
+      for (const scope of [`scope=CELL&cell_id=${cell.id}`, 'scope=WHOLE_CHURCH']) {
+        const body = (
+          await request(server())
+            .get(`/api/v1/reports/cells/monthly?period=2026-03-01&${scope}`)
+            .set('Authorization', `Bearer ${admin.accessToken}`)
+            .expect(200)
+        ).body;
+        expect(body.unique_people).toBe(2);
+        // Tess: two meetings and four before, a Regular. Vina: one meeting, a VIP.
+        expect(body.classification).toMatchObject({ regular: 1, vip: 1 });
+        expect(sum(body.classification as Record<string, number>)).toBe(2);
+        if (body.buckets) {
+          expect(
+            (body.buckets as { people: number }[]).reduce((total, b) => total + b.people, 0),
+          ).toBe(2);
+        }
+      }
+    });
+
+    it('a merged pair is one count: shown, changed and replaced as one', async () => {
+      const duplicate = await createPerson(db, { firstName: 'Winifred', network: 'WOMENS' });
+      // The duplicate carried four or more by mistake; the record kept, one.
+      await countFrom(winnie, '2026-03-02', 1, 0);
+      await countFrom(duplicate, '2026-03-02', 4, 0);
+      await db
+        .updateTable('persons')
+        .set({ merged_into_id: winnie.id, merged_at: new Date(), merge_reason: 'Recorded twice' })
+        .where('id', '=', duplicate.id)
+        .execute();
+
+      const shown = (await read(admin, winnie).expect(200)).body;
+      expect(shown).toMatchObject({ dcc_count: 4, version: 2 });
+
+      // A Network Admin is not setting it the first time: the switch reaches the pair.
+      await settings(
+        '/api/v1/settings/before-the-system/changes-by',
+        { changes_by: 'ADMIN' },
+        'patch',
+      ).expect(200);
+      expect((await read(networkAdmin, winnie).expect(200)).body.may_change).toBe(false);
+      expect(
+        code(await save(networkAdmin, winnie, { dcc_count: 1, cell_count: 0, version: 2 })),
+      ).toBe('CAPABILITY_DENIED');
+
+      // The Admin corrects it down, and the duplicate's count no longer counts.
+      await save(admin, winnie, {
+        dcc_count: 1,
+        cell_count: 0,
+        version: 2,
+        reason: 'The duplicate was entered wrongly.',
+      }).expect(200);
+      const [replacing] = (await rowsOf(winnie)).filter((row) => row.replaces_merged);
+      expect(replacing?.dcc_count).toBe(1);
+
+      const dcc = await request(server())
+        .get(`/api/v1/dcc/people/${winnie.id}/attendance`)
+        .set('Authorization', `Bearer ${admin.accessToken}`)
+        .expect(200);
+      expect(dcc.body.before_system).toBe(1);
+      expect((await read(admin, winnie).expect(200)).body).toMatchObject({
+        dcc_count: 1,
+        version: 3,
+      });
     });
   });
 });

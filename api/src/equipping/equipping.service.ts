@@ -370,6 +370,8 @@ export class EquippingService {
           dccAttended: 0,
           cellAttended: 0,
           lastCellMeetingOn: null,
+          dccBefore: 0,
+          cellBefore: 0,
         };
         const held = new Set(lessons.get(id) ?? []);
         const missing = SUYNL_LESSONS_NEEDED.filter((lesson) => !held.has(lesson));
@@ -384,17 +386,22 @@ export class EquippingService {
             },
             {
               code: 'CELL_REGULAR' as const,
-              met: attended.cellAttended >= REGULAR_FROM,
+              // Counted as the person's page counts them, before the system included
+              // (decision 0521), and said apart.
+              met: attended.cellAttended + attended.cellBefore >= REGULAR_FROM,
               detail:
-                attended.cellAttended === 0
+                (attended.cellAttended === 0
                   ? 'No Cell meeting attended yet'
                   : `${attended.cellAttended} ${attended.cellAttended === 1 ? 'meeting' : 'meetings'}` +
-                    (attended.lastCellMeetingOn ? `, last on ${attended.lastCellMeetingOn}` : ''),
+                    (attended.lastCellMeetingOn ? `, last on ${attended.lastCellMeetingOn}` : '')) +
+                beforeSystemDetail(attended.cellBefore),
             },
             {
               code: 'DCC_REGULAR' as const,
-              met: attended.dccAttended >= REGULAR_FROM,
-              detail: `${attended.dccAttended} ${attended.dccAttended === 1 ? 'Sunday' : 'Sundays'} recorded`,
+              met: attended.dccAttended + attended.dccBefore >= REGULAR_FROM,
+              detail:
+                `${attended.dccAttended} ${attended.dccAttended === 1 ? 'Sunday' : 'Sundays'} recorded` +
+                beforeSystemDetail(attended.dccBefore),
             },
             {
               code: 'SUYNL_LESSONS_1_TO_4' as const,
@@ -3065,4 +3072,9 @@ export class EquippingService {
       throw error;
     }
   }
+}
+
+/** ", and 4 or more before the system", or nothing where there were none (decision 0521). */
+function beforeSystemDetail(count: number): string {
+  return count === 0 ? '' : `, and ${count >= 4 ? '4 or more' : count} before the system`;
 }

@@ -320,7 +320,7 @@ export class CellFiguresService {
           FROM attended p
           JOIN merged mg ON mg.kept_id = p.person_id
       ),
-      ${beforeSystemCte('CELL', sql`date_trunc('month', ${to}::date)::date`)}
+      ${beforeSystemCte('CELL', sql`${to}::date`)}
       SELECT r.person_id,
              (count(DISTINCT m.id) + coalesce(min(bs.before_count), 0))::text AS lifetime,
              r.leader_ids
@@ -477,7 +477,7 @@ export class CellFiguresService {
            AND m.reporting_month <= ${reportingMonth}::date
          GROUP BY p.person_id
       ),
-      ${beforeSystemCte('CELL', sql`${reportingMonth}::date`)},
+      ${beforeSystemCte('CELL', sql`(${reportingMonth}::date + interval '1 month' - interval '1 day')::date`)},
       month_meta AS (
         SELECT (SELECT count(*) FROM scoped)::text AS n,
                (now() < ${monthClosesAt(reportingMonth)}) AS open

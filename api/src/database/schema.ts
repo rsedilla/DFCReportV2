@@ -817,8 +817,8 @@ export interface SettingsTable {
 
 /**
  * Attendance before the system (SKILL.md sections 9 and 12, decision 0521), migration 0067.
- * Append-only: a change is a new row, and a month reads the latest row whose
- * `effective_month` is that month or earlier.
+ * Append-only: a change is a new row, and a period reads the latest row whose
+ * `effective_week` begins on or before its last day.
  */
 export interface AttendanceBeforeSystemTable {
   id: Generated<string>;
@@ -827,8 +827,10 @@ export interface AttendanceBeforeSystemTable {
   dcc_count: number;
   /** Cell Group meetings before the system, 0 to 4, where 4 is "4 or more". */
   cell_count: number;
-  /** The first day of the earliest month open when the row was saved. */
-  effective_month: string;
+  /** The Monday of the earliest week open when the row was saved (decision 0521). */
+  effective_week: string;
+  /** Saved on a record others were merged into, replacing their counts (decision 0521). */
+  replaces_merged: Generated<boolean>;
   reason: string;
   set_by: string;
   set_at: ServerTimestamp;

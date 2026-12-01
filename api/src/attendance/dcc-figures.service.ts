@@ -199,7 +199,7 @@ export class DccFiguresService {
            AND e.event_date < (${reportingMonth}::date + interval '1 month')
          GROUP BY r.person_id
       ),
-      ${beforeSystemCte('DCC', sql`${reportingMonth}::date`)},
+      ${beforeSystemCte('DCC', sql`(${reportingMonth}::date + interval '1 month' - interval '1 day')::date`)},
       month_meta AS (
         SELECT count(*) FILTER (WHERE removed_at IS NULL)::text AS n,
                array_remove(
@@ -308,7 +308,7 @@ export class DccFiguresService {
            AND e.event_date <= ${to}::date
          GROUP BY r.person_id
       ),
-      ${beforeSystemCte('DCC', sql`date_trunc('month', ${to}::date)::date`)},
+      ${beforeSystemCte('DCC', sql`${to}::date`)},
       range_meta AS (
         SELECT count(*) FILTER (WHERE removed_at IS NULL)::text AS n,
                array_remove(
