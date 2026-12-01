@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 
 import { manilaDayOf } from '../../src/common/time/manila';
-import { databaseNow } from '../../src/common/time/submission-window';
+import { databaseNow, recordClosesAt } from '../../src/common/time/submission-window';
 import { createTestDb, truncateAll } from '../setup/database';
 import {
   assignTo,
@@ -31,12 +31,14 @@ import type { TestAccount, TestCell, TestPerson } from '../setup/fixtures';
  * an Admin amendment, a status transition and a conflict all touch the same rows, and a
  * month is the unit the domain is actually measured in (sections 12 and 20).
  *
- * **"A full month" means every meeting of the month that has already happened**, and on the
- * first seven days of any month that is the whole of the previous one. The walk anchors on
- * the most recent Saturday strictly before today, so every date it names is in the past and
- * inside an open window; how many meetings that is varies between one and five with the
- * calendar, so the assertions count what the schedule derives rather than a number written
- * here. A test that hard-codes four goes red on the days when the answer is three.
+ * **"A full month" means every meeting of the month that has already happened and can still
+ * be recorded.** The walk anchors on the most recent Saturday strictly before today, so every
+ * date it names is in the past. Since decision 0335 each week closes on its own, 35 days after
+ * its Monday at noon, rather than the whole month on the 7th, so on the first days of a month
+ * the previous month's first week has already closed: a day whose week has closed is left out,
+ * as a leader could no longer record it. How many meetings remain varies with the calendar,
+ * so the assertions count what the schedule derives rather than a number written here. A
+ * test that hard-codes four goes red on the days when the answer is three.
  *
  * **The close is shown on a different month, because a test cannot advance the clock.** The
  * service reads its instant from the database and there is no seam to inject one, so the
@@ -144,7 +146,8 @@ describe('Stage 4 exit criterion: a month, its close, and a conflict', () => {
   };
 
   /**
-   * Every day of the anchor's month falling on `weekday` that has already happened.
+   * Every day of the anchor's month falling on `weekday` that has already happened and whose
+   * week is still open (decision 0335).
    *
    * Bounded by **today** rather than by the Saturday anchor, and the difference is a whole
    * meeting: with the anchor as the bound, a Sunday later in the same month than the last
@@ -154,6 +157,7 @@ describe('Stage 4 exit criterion: a month, its close, and a conflict', () => {
   const monthDays = async (weekday: number): Promise<string[]> => {
     const anchor = await anchorSaturday();
     const now = await today();
+    const instant = (await databaseNow(db)).getTime();
     const [year, month] = anchor.split('-').map(Number);
     const prefix = `${year}-${String(month).padStart(2, '0')}`;
 
@@ -164,7 +168,7 @@ describe('Stage 4 exit criterion: a month, its close, and a conflict', () => {
 
     const days: string[] = [];
     while (day.startsWith(prefix)) {
-      if (day <= now) {
+      if (day <= now && instant < recordClosesAt(day).getTime()) {
         days.push(day);
       }
       day = shift(day, 7);
