@@ -5,6 +5,7 @@ import { DATABASE, type Db } from '../database/database.module';
 import { monthClosesAt } from '../common/time/submission-window';
 import { assertReportingMonth } from '../common/time/reporting-period';
 import { mergedCte, type MergedPairs } from '../common/merged-identity';
+import { beforeSystemCte } from './before-system.sql';
 
 /**
  * One person's DCC attendance, reduced to the two numbers a monthly report needs.
@@ -118,6 +119,11 @@ export class DccFiguresService {
    * is a VIP on October's report forever. Any other reading moves a closed month's figures,
    * which section 20 forbids.
    *
+   * **Attendance before the system counts toward the stage** (sections 9 and 12, decision
+   * 0521): `lifetimeThroughMonth` adds the count this month reads, so a person who attended
+   * before their attendance was recorded here is not a VIP again. Only the stage moves; who
+   * attended this month, and how often, are the records alone.
+   *
    * **A merged pair is one person** (section 3, decision 0408). Each record resolves to the
    * record kept through `options.merges`, one step because a merge never chains (migration
    * 0033), and a person's history is read across every record of theirs; Sundays are counted
@@ -193,6 +199,7 @@ export class DccFiguresService {
            AND e.event_date < (${reportingMonth}::date + interval '1 month')
          GROUP BY r.person_id
       ),
+      ${beforeSystemCte('DCC', sql`(${reportingMonth}::date + interval '1 month' - interval '1 day')::date`)},
       month_meta AS (
         SELECT count(*) FILTER (WHERE removed_at IS NULL)::text AS n,
                array_remove(
@@ -208,9 +215,11 @@ export class DccFiguresService {
              month_meta.open,
              figures.person_id,
              figures.times_in_month::text AS times_in_month,
-             figures.lifetime_through_month::text AS lifetime_through_month
+             (figures.lifetime_through_month + coalesce(bs.before_count, 0))::text
+               AS lifetime_through_month
         FROM month_meta
         LEFT JOIN figures ON true
+        LEFT JOIN before_system bs ON bs.person_id = figures.person_id
     `.execute(options.executor ?? this.db);
 
     // `month_meta` aggregates without `GROUP BY`, so it is exactly one row and the left
@@ -299,6 +308,7 @@ export class DccFiguresService {
            AND e.event_date <= ${to}::date
          GROUP BY r.person_id
       ),
+      ${beforeSystemCte('DCC', sql`${to}::date`)},
       range_meta AS (
         SELECT count(*) FILTER (WHERE removed_at IS NULL)::text AS n,
                array_remove(
@@ -312,9 +322,10 @@ export class DccFiguresService {
              range_meta.removed,
              figures.person_id,
              figures.times_in_range::text AS times_in_range,
-             figures.lifetime::text AS lifetime
+             (figures.lifetime + coalesce(bs.before_count, 0))::text AS lifetime
         FROM range_meta
         LEFT JOIN figures ON true
+        LEFT JOIN before_system bs ON bs.person_id = figures.person_id
     `.execute(executor);
 
     // `range_meta` aggregates without `GROUP BY`, so it is exactly one row, as in

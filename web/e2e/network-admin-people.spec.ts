@@ -41,6 +41,7 @@ async function mockNetworkAdmin(page: Page): Promise<void> {
           'people.edit_basic',
           'people.manage_lifecycle',
           'people.manage_pastoral_assignment',
+          'people.merge',
           'dcc.view_subtree',
           'cell.view_subtree',
           'reports.view_subtree',
@@ -81,6 +82,26 @@ test.describe('a person of the Network Admin’s Network', () => {
 
     await expect(page.getByRole('button', { name: /^Archive/ })).toBeVisible();
   });
+
+  test('offers Merge a duplicate on the Account view (decision 0519)', async ({ page }) => {
+    await open(page, { read_only: false }, '?view=account');
+
+    await expect(page.getByRole('link', { name: 'Merge a duplicate' })).toBeVisible();
+    await expect(
+      page.getByText('Only an administrator can merge two records of one person. It cannot be undone.'),
+    ).toBeVisible();
+  });
+});
+
+test.describe('the merge screen for a Network Admin (decision 0519)', () => {
+  test('offers the search for the duplicate rather than the Admin-only line', async ({ page }) => {
+    await open(page, { read_only: false });
+    await page.goto(`/people/${PERSON_IN_SCOPE.id}/merge`);
+
+    await expect(page.getByRole('heading', { name: 'Merge two records of one person' })).toBeVisible();
+    await expect(page.getByLabel('Search for the duplicate by name or Member ID')).toBeVisible();
+    await expect(page.getByText('Only an administrator merges two records.')).toHaveCount(0);
+  });
 });
 
 test.describe('a record only the Admin changes', () => {
@@ -97,6 +118,7 @@ test.describe('a record only the Admin changes', () => {
 
     await expect(page.getByText('Changes to this record are made by the Admin.')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Archive/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Merge a duplicate' })).toHaveCount(0);
   });
 });
 

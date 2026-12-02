@@ -405,7 +405,7 @@ describe('the Network Admin’s people (decision 0469)', () => {
     });
   });
 
-  it('holds the four people capabilities across its Network, and no more', async () => {
+  it('holds the five people capabilities across its Network, and no more (decisions 0469 and 0519)', async () => {
     const me = await get(networkAdmin, '/auth/me').expect(200);
     const held = (
       me.body.capabilities as {
@@ -423,6 +423,7 @@ describe('the Network Admin’s people (decision 0469)', () => {
       'people.edit_basic@NETWORK',
       'people.manage_lifecycle@NETWORK',
       'people.manage_pastoral_assignment@NETWORK',
+      'people.merge@NETWORK',
       'people.view_subtree@NETWORK',
     ]);
   });

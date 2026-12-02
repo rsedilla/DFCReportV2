@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { canonicalId, sameId } from '../common/identifiers';
 import { DATABASE, type Db } from '../database/database.module';
 import { PeopleReadService } from '../people/people.read.service';
+import { beforeSystemCte } from './before-system.sql';
 
 /** One person's attendance so far, for section 29's registration requirements. */
 export interface AttendanceStanding {
@@ -13,6 +14,10 @@ export interface AttendanceStanding {
   cellAttended: number;
   /** The day of the last Cell meeting attended, its actual day where it moved. */
   lastCellMeetingOn: string | null;
+  /** DCC Sundays attended before the system, 0 to 4 (decision 0521). */
+  dccBefore: number;
+  /** Cell meetings attended before the system, 0 to 4 (decision 0521). */
+  cellBefore: number;
 }
 
 /**
@@ -55,7 +60,13 @@ export class AttendanceStandingService {
           records.push(absorbed);
         }
       });
-      standing.set(id, { dccAttended: 0, cellAttended: 0, lastCellMeetingOn: null });
+      standing.set(id, {
+        dccAttended: 0,
+        cellAttended: 0,
+        lastCellMeetingOn: null,
+        dccBefore: 0,
+        cellBefore: 0,
+      });
     }
 
     const dcc = await sql<{ owner: string; attended: number }>`
@@ -88,6 +99,22 @@ export class AttendanceStandingService {
        GROUP BY r.owner
     `.execute(this.db);
 
+    // Attendance before the system counts toward a stage here too (decision 0521): section 29
+    // counts Regular "as the person's own page counts them", and the page counts it. Kept
+    // apart from what is recorded here, so a requirement can say which is which.
+    const before = await sql<{ person_id: string; dcc: number; cell: number }>`
+      WITH records AS (
+        SELECT * FROM unnest(${owners}::uuid[], ${records}::uuid[]) AS r(person_id, record_id)
+      ),
+      ${beforeSystemCte('DCC', sql`'infinity'::date`, 'dcc_before')},
+      ${beforeSystemCte('CELL', sql`'infinity'::date`, 'cell_before')}
+      SELECT coalesce(d.person_id, c.person_id) AS person_id,
+             coalesce(d.before_count, 0)::int AS dcc,
+             coalesce(c.before_count, 0)::int AS cell
+        FROM dcc_before d
+        FULL JOIN cell_before c ON c.person_id = d.person_id
+    `.execute(this.db);
+
     for (const row of dcc.rows) {
       standing.get(canonicalId(row.owner))!.dccAttended = row.attended;
     }
@@ -95,6 +122,11 @@ export class AttendanceStandingService {
       const entry = standing.get(canonicalId(row.owner))!;
       entry.cellAttended = row.attended;
       entry.lastCellMeetingOn = row.last_on;
+    }
+    for (const row of before.rows) {
+      const entry = standing.get(canonicalId(row.person_id))!;
+      entry.dccBefore = row.dcc;
+      entry.cellBefore = row.cell;
     }
     return standing;
   }

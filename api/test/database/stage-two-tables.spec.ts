@@ -265,6 +265,10 @@ describe('settings (SKILL.md section 7)', () => {
       .execute();
 
     expect(rows).toEqual([
+      // Attendance before the system: the Admin and Network Admins change a saved count,
+      // and counts may be set until the Admin closes it (decision 0521).
+      { key: 'before_system_changes_by', value: 'ADMIN_AND_NETWORK_ADMINS', updated_by: null },
+      { key: 'before_system_open', value: true, updated_by: null },
       // Three months, one church-wide value, never per leader (section 15).
       { key: 'cell_attention_months', value: 3, updated_by: null },
       // The calendar's first Sunday, seeded null: the generation command's first
@@ -303,7 +307,7 @@ describe('settings (SKILL.md section 7)', () => {
     ).rejects.toThrow(/change the value instead/);
 
     const rows = await db.selectFrom('settings').select('key').execute();
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(6);
   });
 });
 

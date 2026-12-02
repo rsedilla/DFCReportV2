@@ -47,6 +47,7 @@ export async function truncateAll(db: Kysely<Database>): Promise<void> {
       report_snapshots,
       report_month_versions,
       idempotency_keys,
+      attendance_before_system,
       audit_log,
       cell_meeting_changes,
       cell_attendance,
@@ -83,7 +84,9 @@ export async function truncateAll(db: Kysely<Database>): Promise<void> {
       ('cell_attention_months', '3'::jsonb, NULL),
       ('initial_encoding_open', 'true'::jsonb, NULL),
       ('dcc_calendar_start', 'null'::jsonb, NULL),
-      ('record_verse', '{"text": null, "reference": null}'::jsonb, NULL)
+      ('record_verse', '{"text": null, "reference": null}'::jsonb, NULL),
+      ('before_system_open', 'true'::jsonb, NULL),
+      ('before_system_changes_by', '"ADMIN_AND_NETWORK_ADMINS"'::jsonb, NULL)
     ON CONFLICT (key) DO UPDATE
        SET value = excluded.value,
            updated_by = NULL,

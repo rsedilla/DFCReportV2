@@ -12,6 +12,7 @@ import {
   type CurrentClaim,
 } from '../../common/idempotency/current-idempotency.decorator';
 
+import { BeforeSystemChangesByDto, ReopenBeforeSystemDto } from './dto/before-system.dto';
 import { CellAttentionMonthsDto } from './dto/cell-attention-months.dto';
 import { RecordVerseDto } from './dto/record-verse.dto';
 import {
@@ -82,5 +83,40 @@ export class SettingsRoutesController {
     @CurrentIdempotency() claim: CurrentClaim,
   ): Promise<SettingsView> {
     return this.settings.closeInitialEncoding(actor, claim);
+  }
+
+  /**
+   * Attendance before the system (decision 0521). Closing needs no reason and reopening
+   * does; each is refused where it is already in that state.
+   */
+  @Post('before-the-system/close')
+  @HttpCode(200)
+  @RequiresCapability(Capability.SettingsManage, { kind: 'church' })
+  async closeBeforeSystem(
+    @CurrentActor() actor: Actor,
+    @CurrentIdempotency() claim: CurrentClaim,
+  ): Promise<SettingsView> {
+    return this.settings.setBeforeSystemOpen(actor, false, null, claim);
+  }
+
+  @Post('before-the-system/reopen')
+  @HttpCode(200)
+  @RequiresCapability(Capability.SettingsManage, { kind: 'church' })
+  async reopenBeforeSystem(
+    @Body() body: ReopenBeforeSystemDto,
+    @CurrentActor() actor: Actor,
+    @CurrentIdempotency() claim: CurrentClaim,
+  ): Promise<SettingsView> {
+    return this.settings.setBeforeSystemOpen(actor, true, body.reason.trim(), claim);
+  }
+
+  @Patch('before-the-system/changes-by')
+  @RequiresCapability(Capability.SettingsManage, { kind: 'church' })
+  async setBeforeSystemChangesBy(
+    @Body() body: BeforeSystemChangesByDto,
+    @CurrentActor() actor: Actor,
+    @CurrentIdempotency() claim: CurrentClaim,
+  ): Promise<SettingsView> {
+    return this.settings.setBeforeSystemChangesBy(actor, body.changes_by, claim);
   }
 }

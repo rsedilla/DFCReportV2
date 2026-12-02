@@ -3,11 +3,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
+import { BeforeSystemNote } from '@/components/before-system';
 import { MoveCellDialog } from '@/components/move-cell-dialog';
 import { Button } from '@/components/ui/button';
 import { FailureNotice } from '@/components/ui/failure-notice';
 import { FRAME } from '@/components/ui/frame';
+import { attendedLine, getPersonCellStage } from '@/lib/before-system';
 import { cellShortName, getPersonCells } from '@/lib/cells';
+import { classificationLabel } from '@/lib/dcc';
 import { getMe } from '@/lib/me';
 import { describeFailure } from '@/lib/messages';
 
@@ -44,6 +47,13 @@ export function PersonCells({
     queryFn: ({ signal }) => getPersonCells(personId, signal),
   });
   const me = useQuery({ queryKey: ['me'], queryFn: ({ signal }) => getMe(signal) });
+  // The person's Cell stage (decision 0521), under `cell.view_subtree` as their Cell is; a
+  // reader refused it sees no stage rather than an error.
+  const stage = useQuery({
+    queryKey: ['person-cell-stage', personId],
+    queryFn: ({ signal }) => getPersonCellStage(personId, signal),
+    retry: false,
+  });
   const mayMoveMembers = (me.data?.capabilities ?? []).some(
     (grant) => grant.capability === 'cell.move_members',
   );
@@ -107,6 +117,21 @@ export function PersonCells({
             <Button variant="secondary" className="mt-4" onClick={() => setMoving(true)}>
               Add to Cell
             </Button>
+          ) : null}
+
+          {stage.data ? (
+            <div className="mt-4">
+              <p className="field-label">CG stage</p>
+              <p className="mt-1 text-xl font-bold">
+                {stage.data.classification
+                  ? classificationLabel(stage.data.classification)
+                  : 'No stage yet'}
+              </p>
+              <p className="text-muted mt-1 text-sm">
+                {attendedLine(stage.data.attended, stage.data.before_system, 'meeting', 'meetings')}
+              </p>
+              <BeforeSystemNote personId={personId} />
+            </div>
           ) : null}
 
           <MoveCellDialog
