@@ -131,13 +131,16 @@ test.describe('People’s Men, Women and Both (decision 0490)', () => {
     await expect(page.getByRole('table', { name: WOMENS_TABLE })).toHaveCount(0);
     // The root's own row and a Total close the table (decision 0490): 6 + 11 + 1.
     const mensRows = page.getByRole('table', { name: MENS_TABLE }).getByRole('row');
-    await expect(mensRows.nth(-2).getByRole('cell')).toHaveText([SP_MENS_ROOT.full_name, '0', '1', '0', '1']);
+    // Cell Groups after Total (decision 0520): the Couple Cell the root leads.
+    await expect(mensRows.nth(-2).getByRole('cell')).toHaveText([SP_MENS_ROOT.full_name, '0', '1', '0', '1', '1']);
     // Each column adds up, and each row's three make its Total (decision 0498).
-    await expect(mensRows.last().getByRole('cell')).toHaveText(['Total', '3', '3', '12', '18']);
+    await expect(mensRows.last().getByRole('cell')).toHaveText(['Total', '3', '3', '12', '18', '3']);
     // Others holds only who is left over beyond the root: 19 - 18.
     await expect(page.getByText('Anyone in no table above.')).toBeVisible();
     await expect(
-      page.getByText('Cell Members 0 · Cell Leaders 0 · Not in a Cell 1 · Total 1', { exact: true }),
+      page.getByText('Cell Members 0 · Cell Leaders 0 · Not in a Cell 1 · Total 1 · Cell Groups 0', {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect.poll(() => asked.includes('2026-10-01|MENS')).toBe(true);
 
@@ -149,7 +152,7 @@ test.describe('People’s Men, Women and Both (decision 0490)', () => {
     // Nobody is left over, so there is no Others at all.
     await expect(
       page.getByRole('table', { name: WOMENS_TABLE }).getByRole('row').last().getByRole('cell'),
-    ).toHaveText(['Total', '0', '2', '15', '17']);
+    ).toHaveText(['Total', '0', '2', '15', '17', '2']);
     await expect(page.getByRole('heading', { name: 'Others' })).toHaveCount(0);
 
     await which(page).getByRole('button', { name: /^Both/ }).click();
@@ -161,6 +164,26 @@ test.describe('People’s Men, Women and Both (decision 0490)', () => {
     await expect(page.getByRole('table', { name: WOMENS_TABLE })).toBeVisible();
     // Both roots have rows; one person is left over beyond them.
     await expect(page.getByText('Anyone in no table above.')).toBeVisible();
+    // The Cell Groups column adds up to its box (decision 0520): 3 + 2, nobody's Cell left over.
+    const cellGroupsTile = people(page)
+      .locator('dl > div')
+      .filter({ hasText: /^Cell Groups/ })
+      .getByRole('definition')
+      .first();
+    await expect(cellGroupsTile).toHaveText('5');
+    for (const [name, total] of [
+      [MENS_TABLE, '3'],
+      [WOMENS_TABLE, '2'],
+    ]) {
+      await expect(
+        page.getByRole('table', { name }).getByRole('row').last().getByRole('cell').last(),
+      ).toHaveText(total);
+    }
+    await expect(
+      page.getByText('Cell Members 0 · Cell Leaders 0 · Not in a Cell 1 · Total 1 · Cell Groups 0', {
+        exact: true,
+      }),
+    ).toBeVisible();
   });
 
   test('Pastora opens on Women, then Men, then Both', async ({ page }) => {
@@ -193,6 +216,9 @@ test.describe('People’s Men, Women and Both (decision 0490)', () => {
       '/reports/number-of-people',
     );
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('People');
+    // A Primary's 12 is a branch view and carries no Cell Groups column (decision 0520).
+    await expect(page.getByRole('table').first()).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Cell Groups' })).toHaveCount(0);
     // The two Cell counts do the same (decision 0491).
     await page.goto('/reports/number-of-cells');
     await expect(page.getByRole('link', { name: SP_PRIMARIES.abad.full_name })).toHaveAttribute(
@@ -373,8 +399,10 @@ test.describe('the three counts (decisions 0326 and 0327)', () => {
       'Cell Leaders',
       'Not in a Cell',
       'Total',
+      'Cell Groups',
     ]);
-    // Every tile says when it is as of; the four add up to the Total.
+    // Every tile says when it is as of; the first four add up to the Total, and Cell Groups
+    // counts Cells, the same 5 as # of Cell Groups (decision 0520).
     await expect(people.getByRole('definition')).toHaveText([
       '3',
       AS_OF_TODAY,
@@ -384,6 +412,8 @@ test.describe('the three counts (decisions 0326 and 0327)', () => {
       AS_OF_TODAY,
       '36',
       AS_OF_TODAY,
+      '5',
+      AS_OF_TODAY,
     ]);
     await expect(page.getByRole('table', { name: MENS_TABLE }).getByRole('columnheader')).toHaveText([
       'Primaries',
@@ -391,6 +421,7 @@ test.describe('the three counts (decisions 0326 and 0327)', () => {
       'Cell Leaders',
       'Not in a Cell',
       'Total',
+      'Cell Groups',
     ]);
   });
 

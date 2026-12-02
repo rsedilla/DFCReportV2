@@ -87,4 +87,4 @@ selected period". Nothing computes them yet. Once the system counts attendance f
 the first attendance recorded here is not the person's first, and whether such a person is
 counted as a VIP in that period is not decided. It is recorded in `CLAUDE.md` as open.
 
-Previous: [2026-11-29 — A Network Admin merges duplicates in their own Network](0519-a-network-admin-merges-duplicates-in-their-own-network.md)
+Previous: [2026-11-30 — *People* carries *Cell Groups* beside *# of People*](0520-people-carries-cell-groups.md)
