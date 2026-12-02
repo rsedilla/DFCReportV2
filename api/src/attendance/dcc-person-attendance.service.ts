@@ -13,6 +13,7 @@ import {
   decodeDccPersonAttendanceCursor,
   encodeDccPersonAttendanceCursor,
 } from './dcc-person-attendance-cursor';
+import { beforeSystemCte } from './before-system.sql';
 
 /** Section 9's DCC classification, as the API names it. */
 export type DccClassification = 'VIP' | '2ND_TIMER' | '3RD_TIMER' | '4TH_TIMER' | 'REGULAR';
@@ -43,6 +44,7 @@ const DEFAULT_PAGE = 50;
 
 interface PersonAttendanceRow {
   attended: number;
+  before_system: number;
   rows: {
     event_id: string;
     event_date: string;
@@ -109,7 +111,12 @@ export class DccPersonAttendanceService {
     ];
 
     const result = await sql<PersonAttendanceRow>`
-      WITH live AS (
+      WITH records AS (
+        SELECT ${person.id}::uuid AS person_id, record_id
+          FROM unnest(${records}::uuid[]) AS record_id
+      ),
+      ${beforeSystemCte('DCC', sql`'infinity'::date`)},
+      live AS (
         SELECT a.dcc_event_id AS event_id,
                e.event_date,
                bool_or(a.present) AS present,
@@ -137,13 +144,14 @@ export class DccPersonAttendanceService {
          LIMIT ${limit + 1}
       )
       SELECT (SELECT count(*) FROM live WHERE live.present AND NOT live.removed)::int AS attended,
+             coalesce((SELECT before_count FROM before_system), 0)::int AS before_system,
              coalesce(
                (SELECT json_agg(page ORDER BY page.event_date DESC, page.event_id DESC) FROM page),
                '[]'::json
              ) AS rows
     `.execute(this.db);
 
-    const { attended, rows } = result.rows[0];
+    const { attended, before_system: beforeSystem, rows } = result.rows[0];
     const more = rows.length > limit;
     const window = rows.slice(0, limit);
     const last = window[window.length - 1];
@@ -181,8 +189,11 @@ export class DccPersonAttendanceService {
 
     return {
       person_id: person.id,
-      classification: dccClassificationFor(attended),
+      // The stage counts Sundays before the system with those recorded here (decision 0521);
+      // `attended` stays the Sundays recorded here, which the list beside it shows.
+      classification: dccClassificationFor(attended + beforeSystem),
       attended,
+      before_system: beforeSystem,
       data: window.map((row) => ({
         event_id: row.event_id,
         event_date: row.event_date,

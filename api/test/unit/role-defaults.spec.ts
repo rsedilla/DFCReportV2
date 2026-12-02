@@ -293,6 +293,8 @@ describe('the role catalog (SKILL.md section 7)', () => {
       'people.edit_basic': 'NETWORK',
       'people.manage_lifecycle': 'NETWORK',
       'people.manage_pastoral_assignment': 'NETWORK',
+      // Merging, inside their own Network (decision 0519).
+      'people.merge': 'NETWORK',
       'dcc.view_subtree': 'NETWORK',
       'dcc.take_attendance': 'NETWORK',
       'dcc.submit_on_behalf': 'NETWORK',

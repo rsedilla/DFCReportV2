@@ -77,11 +77,12 @@ describe('capabilities held only at Whole Church (section 7)', () => {
     expect(grantCoversNothing(Capability.AccountsManage, ScopeType.OwnSubtree, 'role')).toBe(true);
   });
 
-  it('keeps the Network Admin role default of the account capabilities and archiving, and voids a grant of any (decision 0469)', () => {
+  it('keeps the Network Admin role default of the account capabilities, archiving and merging, and voids a grant of any (decisions 0469 and 0519)', () => {
     for (const capability of [
       Capability.AccountsManage,
       Capability.RolesManage,
       Capability.PeopleManageLifecycle,
+      Capability.PeopleMerge,
     ]) {
       expect(grantCoversNothing(capability, ScopeType.Network, 'role')).toBe(false);
       expect(grantCoversNothing(capability, ScopeType.Network, 'grant')).toBe(true);

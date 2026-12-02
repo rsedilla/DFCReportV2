@@ -85,6 +85,7 @@ const WHAT: Record<string, string> = {
   'pastoral_assignment.transferred': 'Moved to another leader',
   'cell_membership.moved': 'Moved to another Cell',
   'setting.changed': 'Setting changed',
+  'attendance_before_system.recorded': 'Before the system set',
   'encounter_season.created': 'Encounter dates set',
   'encounter_season.changed': 'Encounter dates changed',
   'account.created': 'Gave an account',
@@ -152,6 +153,8 @@ const SETTING: Record<string, string> = {
   record_verse: 'Verse on Record',
   initial_encoding_closed: 'Initial encoding',
   dcc_calendar_start: 'DCC calendar first Sunday',
+  before_system_open: 'Before the system',
+  before_system_changes_by: 'Who changes a saved count',
 };
 const SEX: Record<string, string> = { MALE: 'Male', FEMALE: 'Female' };
 const NETWORK: Record<string, string> = { MENS: 'Men’s', WOMENS: 'Women’s' };
@@ -246,6 +249,13 @@ export function describeEntry(
     case 'person.archived':
       detail = words(after.reason);
       break;
+    case 'attendance_before_system.recorded': {
+      // "DCC 2 · CG 4 or more", the counts saved (decision 0521).
+      const count = (value: unknown) =>
+        typeof value === 'number' ? (value >= 4 ? '4 or more' : value === 0 ? 'none' : String(value)) : '?';
+      detail = `DCC ${count(after.dcc_count)} · CG ${count(after.cell_count)}`;
+      break;
+    }
     case 'setting.changed': {
       const from = before.value;
       const to = after.value;

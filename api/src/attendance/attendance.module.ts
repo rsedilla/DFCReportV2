@@ -21,6 +21,8 @@ import { DccCalendarService } from './dcc-calendar.service';
 import { CellFiguresService } from './cell-figures.service';
 import { DccFiguresService } from './dcc-figures.service';
 import { AttendanceStandingService } from './attendance-standing.service';
+import { BeforeSystemController } from './before-system.controller';
+import { BeforeSystemService } from './before-system.service';
 import { DccCoverageService } from './dcc-coverage.service';
 import { DccPersonAttendanceService } from './dcc-person-attendance.service';
 import { DccController } from './dcc.controller';
@@ -81,9 +83,15 @@ import { DccController } from './dcc.controller';
     // back here.
     SettingsModule,
   ],
-  controllers: [DccController, CellMeetingsController, BranchFiguresController],
+  controllers: [
+    DccController,
+    CellMeetingsController,
+    BranchFiguresController,
+    BeforeSystemController,
+  ],
   providers: [
     AttendanceStandingService,
+    BeforeSystemService,
     DccCalendarService,
     DccAttendanceService,
     DccCoverageService,
