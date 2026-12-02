@@ -249,10 +249,11 @@ rewritten to remove that language, because resolving each by inference is how a
 false cross-reference gets introduced, and this log records enough of those
 already. Each file carries previous/next links instead, so a positional reference
 resolves exactly as well as it did in the single file and no better. *Recounted on
-2026-12-02, the trigger being decision 0521: of 519 files, 518 carry `Previous:`, 181 carry
-`Next:`, and 180 carry both on one line. 0213 through 0521 each moved the first two and
-neither of the others, none of them carrying a `Next:`. Decision 0520 was on an open pull
-request when this was counted and is not among the 519. The recount before this one was dated
+2026-12-02, the trigger being decision 0520 meeting 0519 and 0521 on `main`: of 520 files, 519 carry
+`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0521 each moved the first
+two and neither of the others, none of them carrying a `Next:`. The recount before this one was dated
+2026-12-02 and triggered by 0521, and was left stale by 0520 arriving from PR #581 the same day; 0520's own
+recount on its branch, dated 2026-11-30, set 0519 aside and never reached `main`. The one before that was dated
 2026-11-29 and triggered by 0519, and was left stale by 0521 three days later. The one before that was dated
 2026-11-28 and triggered by 0518, and was left stale by 0519 the next day. The one before that was dated
 2026-11-27 and triggered by 0517, and was left stale by 0518 the next day. The one before that was dated
@@ -1066,7 +1067,7 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-11-16 — [The Privacy Notice says the information is used solely for the church](docs/decisions/0495-the-privacy-notice-says-the-information-is-used-solely-for-the-church.md)
 - 2026-11-16 — [Every account holder ticks that they have read the Privacy Notice](docs/decisions/0496-every-account-holder-ticks-that-they-have-read-the-privacy-notice.md)
 - 2026-11-17 — [An offline page for the installed app](docs/decisions/0497-an-offline-page-for-the-installed-app.md)
-- 2026-11-17 — [*# of People* counts Cell Members, Cell Leaders and those Not in a Cell](docs/decisions/0498-number-of-people-counts-cell-members-cell-leaders-and-those-not-in-a-cell.md)
+- 2026-11-17 — [*# of People* counts Cell Members, Cell Leaders and those Not in a Cell](docs/decisions/0498-number-of-people-counts-cell-members-cell-leaders-and-those-not-in-a-cell.md), point 6 amended by decision 0520 on 2026-11-30
 - 2026-11-17 — [Equipping: registration and enrollment for Life Class](docs/decisions/0499-equipping-registration-and-enrollment-for-life-class.md)
 - 2026-11-20 — [Every dialog has a close button and keeps its buttons in view](docs/decisions/0500-every-dialog-has-a-close-button-and-keeps-its-buttons-in-view.md)
 - 2026-11-20 — [Equipping: the school from the class to the final grade, and SOL 1 to 3](docs/decisions/0501-equipping-the-school-from-the-class-to-the-final-grade-and-sol-1-to-3.md), point 18 amended by decision 0514 on 2026-11-25
@@ -1088,6 +1089,7 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-11-27 — [SOL 3 joins the school as SOL 2 did, in one step, with one book and only the Admin ticking a pass from before it](docs/decisions/0517-sol-3-joins-the-school-as-sol-2-did.md)
 - 2026-11-28 — [The Registration list is a number, the name and the Cell Leader, with short labels](docs/decisions/0518-the-registration-list-is-a-number-a-name-and-the-cell-leader.md)
 - 2026-11-29 — [A Network Admin merges duplicates in their own Network](docs/decisions/0519-a-network-admin-merges-duplicates-in-their-own-network.md)
+- 2026-11-30 — [*People* carries *Cell Groups* beside *# of People*](docs/decisions/0520-people-carries-cell-groups.md)
 - 2026-12-01 — [Attendance before the system counts toward a person's stage](docs/decisions/0521-attendance-before-the-system.md)
 
 ### Open — awaiting a ruling
