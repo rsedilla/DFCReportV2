@@ -86,12 +86,20 @@ export class CredentialsService {
    *
    * **Delivery is not awaited**: a real provider takes around a second to accept a
    * message, which would put the hit branch past the floor every time.
+   *
+   * **The wait is checked again after it, until the floor has passed by the clock it is
+   * measured on.** A Node timer can fire a millisecond early by `Date.now()`, so a single
+   * wait answered at 299 ms on a 300 ms floor (CI, 2026-12-02), which is a floor that does
+   * not hold.
    */
   async requestPasswordReset(email: string): Promise<void> {
     const started = Date.now();
     await this.beginReset(email);
-    const left = RESET_ANSWER_FLOOR_MS - (Date.now() - started);
-    if (left > 0) {
+    for (
+      let left = RESET_ANSWER_FLOOR_MS - (Date.now() - started);
+      left > 0;
+      left = RESET_ANSWER_FLOOR_MS - (Date.now() - started)
+    ) {
       await new Promise((resolve) => setTimeout(resolve, left));
     }
   }
