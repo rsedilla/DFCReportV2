@@ -4,8 +4,8 @@ import { IsStorableText } from '../../common/text/is-storable-text';
 
 /**
  * `PUT /api/v1/people/{id}/before-the-system` (decision 0521): how many DCC Sundays and Cell
- * Group meetings a person attended before the system, each 0 to 5, where 4 is "4th Timer" and 5 is
- * "Regular" (decision 0522),
+ * Group meetings a person attended before the system, each 0 to 5, shown as None, VIP, 2nd Timer,
+ * 3rd Timer, 4th Timer and Regular (decision 0522),
  * with the reason, which is required every time.
  */
 export class SetBeforeSystemDto {

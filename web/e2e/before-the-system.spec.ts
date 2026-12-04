@@ -47,16 +47,19 @@ test.describe('on a person’s page', () => {
     const dialog = page.getByRole('dialog', { name: 'Before the system' });
     await expect(dialog).toBeVisible();
 
-    // The top two choices are named for the stage they give (decision 0522): 4 is a 4th Timer,
-    // and Regular is enough for Regular by itself.
+    // Each choice is named for the stage it gives on its own (decision 0522), and Regular is
+    // enough for Regular by itself.
     const cellGroup = dialog.getByRole('group', { name: 'Cell Group meetings before the system' });
     await expect(cellGroup.getByRole('radio')).toHaveCount(6);
-    for (const label of ['None', '1', '2', '3', '4th Timer', 'Regular']) {
+    for (const label of ['None', 'VIP', '2nd Timer', '3rd Timer', '4th Timer', 'Regular']) {
       await expect(cellGroup.getByRole('radio', { name: label, exact: true })).toBeVisible();
     }
     await expect(cellGroup.getByText('4 or more')).toHaveCount(0);
 
-    await dialog.getByRole('group', { name: 'DCC Sundays before the system' }).getByText('2').click();
+    await dialog
+      .getByRole('group', { name: 'DCC Sundays before the system' })
+      .getByText('2nd Timer', { exact: true })
+      .click();
     await cellGroup.getByText('Regular', { exact: true }).click();
     // Six Sundays recorded and two before is a Regular; two meetings and Regular before too.
     await expect(dialog.getByText('DCC stage: Regular')).toBeVisible();

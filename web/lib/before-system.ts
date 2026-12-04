@@ -8,7 +8,7 @@ import { authenticatedRequest } from '@/lib/session';
  */
 export interface BeforeSystem {
   person_id: string;
-  /** 0 to 5, where 4 is "4th Timer" and 5 is "Regular" (decision 0522). */
+  /** 0 to 5, each shown as the stage it gives on its own, 5 being "Regular" (decision 0522). */
   dcc_count: number;
   cell_count: number;
   /** Who set the count in force, when and why; null before anybody has. */
@@ -55,9 +55,17 @@ export function getPersonCellStage(personId: string, signal?: AbortSignal): Prom
   );
 }
 
-/** "None", "1", "2", "3", "4th Timer", "Regular", as the dialog offers them (decision 0522). */
+/**
+ * "None", then each count named for the stage it gives on its own: "VIP", "2nd Timer",
+ * "3rd Timer", "4th Timer", "Regular", as the dialog offers them (decision 0522).
+ */
 export function beforeCountLabel(count: number): string {
-  return count === 0 ? 'None' : count >= 5 ? 'Regular' : count === 4 ? '4th Timer' : String(count);
+  if (count <= 0) return 'None';
+  if (count === 1) return 'VIP';
+  if (count === 2) return '2nd Timer';
+  if (count === 3) return '3rd Timer';
+  if (count === 4) return '4th Timer';
+  return 'Regular';
 }
 
 /** The count in a sentence: "4 before the system", "Regular before the system". */

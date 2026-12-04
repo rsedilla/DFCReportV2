@@ -1,3 +1,4 @@
+import { beforeCountLabel } from './before-system';
 import { authenticatedRequest } from './session';
 
 /**
@@ -252,15 +253,7 @@ export function describeEntry(
     case 'attendance_before_system.recorded': {
       // "DCC 2 · CG Regular", the counts saved (decisions 0521 and 0522).
       const count = (value: unknown) =>
-        typeof value !== 'number'
-          ? '?'
-          : value >= 5
-            ? 'Regular'
-            : value === 4
-              ? '4th Timer'
-              : value === 0
-                ? 'none'
-                : String(value);
+        typeof value !== 'number' ? '?' : value === 0 ? 'none' : beforeCountLabel(value);
       detail = `DCC ${count(after.dcc_count)} · CG ${count(after.cell_count)}`;
       break;
     }
