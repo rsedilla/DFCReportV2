@@ -28,7 +28,7 @@ import type { CurrentClaim } from '../common/idempotency/current-idempotency.dec
 import type { Database } from '../database/schema';
 import type { Transaction } from 'kysely';
 
-/** The two counts, each 0 to 4, where 4 is "4 or more". */
+/** The two counts, each 0 to 5, where 4 is "4th Timer" and 5 is "Regular" (decision 0522). */
 export interface BeforeSystemCounts {
   dcc_count: number;
   cell_count: number;

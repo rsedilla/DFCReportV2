@@ -363,7 +363,7 @@ export interface PersonDccAttendance {
   /** The Sundays recorded here that count, not a total of the list. */
   attended: number;
   /**
-   * Sundays before the system, 0 to 4 where 4 is "4 or more" (decision 0521). The
+   * Sundays before the system, 0 to 5 where 5 is "Regular" (decisions 0521 and 0522). The
    * classification is made from this and `attended` together.
    */
   before_system: number;
