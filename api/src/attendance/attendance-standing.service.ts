@@ -14,9 +14,9 @@ export interface AttendanceStanding {
   cellAttended: number;
   /** The day of the last Cell meeting attended, its actual day where it moved. */
   lastCellMeetingOn: string | null;
-  /** DCC Sundays attended before the system, 0 to 4 (decision 0521). */
+  /** DCC Sundays attended before the system, 0 to 5 (decisions 0521 and 0522). */
   dccBefore: number;
-  /** Cell meetings attended before the system, 0 to 4 (decision 0521). */
+  /** Cell meetings attended before the system, 0 to 5 (decisions 0521 and 0522). */
   cellBefore: number;
 }
 
