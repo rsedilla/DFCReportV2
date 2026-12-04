@@ -24,7 +24,7 @@ import { idempotencyKeyFor, useWriteKey } from '@/lib/idempotency';
 import { getMe } from '@/lib/me';
 import { describeFailure } from '@/lib/messages';
 
-const COUNTS = ['0', '1', '2', '3', '4'] as const;
+const COUNTS = ['0', '1', '2', '3', '4', '5'] as const;
 type Count = (typeof COUNTS)[number];
 const OPTIONS = COUNTS.map((value) => ({ value, label: beforeCountLabel(Number(value)) }));
 
@@ -102,7 +102,7 @@ export function BeforeSystemNote({ personId }: { personId: string }) {
 
 /**
  * Setting or changing the counts (decision 0521): DCC Sundays and Cell Group meetings before
- * the system, each None to "4 or more", one reason for both, and each stage as it will read.
+ * the system, each None to "Regular", one reason for both, and each stage as it will read.
  */
 function BeforeSystemDialog({
   open,

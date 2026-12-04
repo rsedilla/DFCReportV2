@@ -823,9 +823,9 @@ export interface SettingsTable {
 export interface AttendanceBeforeSystemTable {
   id: Generated<string>;
   person_id: string;
-  /** DCC Sundays before the system, 0 to 4, where 4 is "4 or more". */
+  /** DCC Sundays before the system, 0 to 5, where 5 is "Regular" (decision 0522). */
   dcc_count: number;
-  /** Cell Group meetings before the system, 0 to 4, where 4 is "4 or more". */
+  /** Cell Group meetings before the system, 0 to 5, where 5 is "Regular" (decision 0522). */
   cell_count: number;
   /** The Monday of the earliest week open when the row was saved (decision 0521). */
   effective_week: string;

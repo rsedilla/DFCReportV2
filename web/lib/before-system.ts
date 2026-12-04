@@ -8,7 +8,7 @@ import { authenticatedRequest } from '@/lib/session';
  */
 export interface BeforeSystem {
   person_id: string;
-  /** 0 to 4, where 4 is "4 or more". */
+  /** 0 to 5, each shown as the stage it gives on its own, 5 being "Regular" (decision 0522). */
   dcc_count: number;
   cell_count: number;
   /** Who set the count in force, when and why; null before anybody has. */
@@ -55,9 +55,22 @@ export function getPersonCellStage(personId: string, signal?: AbortSignal): Prom
   );
 }
 
-/** "None", "1" … "4 or more", as the dialog offers them. */
+/**
+ * "None", then each count named for the stage it gives on its own: "VIP", "2nd Timer",
+ * "3rd Timer", "4th Timer", "Regular", as the dialog offers them (decision 0522).
+ */
 export function beforeCountLabel(count: number): string {
-  return count === 0 ? 'None' : count >= 4 ? '4 or more' : String(count);
+  if (count <= 0) return 'None';
+  if (count === 1) return 'VIP';
+  if (count === 2) return '2nd Timer';
+  if (count === 3) return '3rd Timer';
+  if (count === 4) return '4th Timer';
+  return 'Regular';
+}
+
+/** The count in a sentence: "4 before the system", "Regular before the system". */
+export function beforeCountInLine(count: number): string {
+  return count >= 5 ? 'Regular' : String(count);
 }
 
 /** Section 9's and 12's ladder, as the server applies it: none before the first. */
@@ -71,7 +84,7 @@ export function stageFor(total: number): DccClassification | null {
 }
 
 /**
- * The line under a stage: "2 Sundays attended here, and 4 or more before the system", or
+ * The line under a stage: "2 Sundays attended here, and 4 before the system", or
  * the recorded count alone where there is none before (decision 0521).
  */
 export function attendedLine(attended: number, before: number, one: string, many: string): string {
@@ -79,5 +92,5 @@ export function attendedLine(attended: number, before: number, one: string, many
     attended === 0 && before === 0
       ? `No ${many} attended yet`
       : `${attended} ${attended === 1 ? one : many} attended${before > 0 ? ' here' : ''}`;
-  return before > 0 ? `${here}, and ${beforeCountLabel(before)} before the system` : here;
+  return before > 0 ? `${here}, and ${beforeCountInLine(before)} before the system` : here;
 }

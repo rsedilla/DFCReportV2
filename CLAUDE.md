@@ -249,9 +249,10 @@ rewritten to remove that language, because resolving each by inference is how a
 false cross-reference gets introduced, and this log records enough of those
 already. Each file carries previous/next links instead, so a positional reference
 resolves exactly as well as it did in the single file and no better. *Recounted on
-2026-12-02, the trigger being decision 0520 meeting 0519 and 0521 on `main`: of 520 files, 519 carry
-`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0521 each moved the first
+2026-12-04, the trigger being decision 0522: of 521 files, 520 carry
+`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0522 each moved the first
 two and neither of the others, none of them carrying a `Next:`. The recount before this one was dated
+2026-12-02 and triggered by 0520 meeting 0519 and 0521 on `main`, and was left stale by 0522 two days later. The one before that was dated
 2026-12-02 and triggered by 0521, and was left stale by 0520 arriving from PR #581 the same day; 0520's own
 recount on its branch, dated 2026-11-30, set 0519 aside and never reached `main`. The one before that was dated
 2026-11-29 and triggered by 0519, and was left stale by 0521 three days later. The one before that was dated
@@ -1090,7 +1091,8 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-11-28 — [The Registration list is a number, the name and the Cell Leader, with short labels](docs/decisions/0518-the-registration-list-is-a-number-a-name-and-the-cell-leader.md)
 - 2026-11-29 — [A Network Admin merges duplicates in their own Network](docs/decisions/0519-a-network-admin-merges-duplicates-in-their-own-network.md)
 - 2026-11-30 — [*People* carries *Cell Groups* beside *# of People*](docs/decisions/0520-people-carries-cell-groups.md)
-- 2026-12-01 — [Attendance before the system counts toward a person's stage](docs/decisions/0521-attendance-before-the-system.md)
+- 2026-12-01 — [Attendance before the system counts toward a person's stage](docs/decisions/0521-attendance-before-the-system.md), point 1 amended by decision 0522 on 2026-12-04
+- 2026-12-04 — [Attendance before the system tops at Regular](docs/decisions/0522-before-the-system-tops-at-regular.md)
 
 ### Open — awaiting a ruling
 

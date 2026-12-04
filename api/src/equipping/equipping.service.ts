@@ -3076,7 +3076,10 @@ export class EquippingService {
   }
 }
 
-/** ", and 4 or more before the system", or nothing where there were none (decision 0521). */
+/**
+ * ", and 3 before the system", or ", and Regular before the system" for the top count, or
+ * nothing where there were none (decisions 0521 and 0522).
+ */
 function beforeSystemDetail(count: number): string {
-  return count === 0 ? '' : `, and ${count >= 4 ? '4 or more' : count} before the system`;
+  return count === 0 ? '' : `, and ${count >= 5 ? 'Regular' : count} before the system`;
 }

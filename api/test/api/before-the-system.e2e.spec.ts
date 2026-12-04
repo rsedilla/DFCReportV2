@@ -163,13 +163,55 @@ describe('attendance before the system (decision 0521)', () => {
       expect(code(await read(wandaAccount, winnie))).toBe('CAPABILITY_DENIED');
     });
 
-    it('refuses a blank reason, and a count above 4', async () => {
+    it('refuses a blank reason, and a count above 5', async () => {
       expect(code(await save(admin, winnie, { dcc_count: 1, cell_count: 0, reason: '  ' }))).toBe(
         'VALIDATION_FAILED',
       );
-      expect(code(await save(admin, winnie, { dcc_count: 5, cell_count: 0 }))).toBe(
+      expect(code(await save(admin, winnie, { dcc_count: 6, cell_count: 0 }))).toBe(
         'VALIDATION_FAILED',
       );
+      expect(code(await save(admin, winnie, { dcc_count: 0, cell_count: 6 }))).toBe(
+        'VALIDATION_FAILED',
+      );
+    });
+
+    it('the database refuses a count above 5 however it is written (decision 0522)', async () => {
+      const row = (dcc: number, cell: number) =>
+        db
+          .insertInto('attendance_before_system')
+          .values({
+            person_id: winnie.id,
+            dcc_count: dcc,
+            cell_count: cell,
+            effective_week: '2026-11-30',
+            reason: 'Written around the API.',
+            set_by: admin.id,
+          })
+          .execute();
+      await expect(row(6, 0)).rejects.toThrow(/attendance_before_system_dcc_count/);
+      await expect(row(0, 6)).rejects.toThrow(/attendance_before_system_cell_count/);
+    });
+
+    it('4 alone is a 4th Timer, and Regular alone is Regular (decision 0522)', async () => {
+      const stage = () =>
+        request(server())
+          .get(`/api/v1/cells/people/${winnie.id}/attendance`)
+          .set('Authorization', `Bearer ${admin.accessToken}`)
+          .expect(200);
+
+      await save(admin, winnie, { dcc_count: 0, cell_count: 4 }).expect(200);
+      expect((await stage()).body).toMatchObject({
+        attended: 0,
+        before_system: 4,
+        classification: '4TH_TIMER',
+      });
+
+      await save(admin, winnie, { dcc_count: 0, cell_count: 5, version: 1 }).expect(200);
+      expect((await stage()).body).toMatchObject({
+        attended: 0,
+        before_system: 5,
+        classification: 'REGULAR',
+      });
     });
 
     it('refuses an archived person', async () => {
