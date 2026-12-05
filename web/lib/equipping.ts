@@ -547,6 +547,8 @@ export interface MyClass {
   time_of_day: string;
   first_lesson_on: string;
   role: 'TEACHER' | 'GUIDE';
+  /** How many students the reader guides in the class; null where they teach it (decision 0523). */
+  students_guided: number | null;
 }
 
 export async function listMyClasses(signal?: AbortSignal): Promise<{ data: MyClass[] }> {

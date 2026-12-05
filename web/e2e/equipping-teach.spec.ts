@@ -50,8 +50,12 @@ test('on the recording screens Equipping is an item, and the classes are grouped
     `/equipping/teach/${ATTENDANCE_IDS.classId}`,
   );
   const guide = page.getByRole('region', { name: 'Classes you guide' });
-  await expect(guide).toContainText('You see your own students. You record nothing.');
-  await expect(guide.getByRole('link', { name: /Life Class C/ })).toBeVisible();
+  await expect(guide).toContainText('Tap a class to see the lessons of the students you guide. You record nothing.');
+  // The card says what is behind it (decision 0523); a class taught carries no count.
+  await expect(guide.getByRole('link', { name: /Life Class C/ })).toContainText(
+    '15 students you guide · See their lessons',
+  );
+  await expect(teach).not.toContainText('you guide');
 });
 
 test('a leader who teaches nothing reads their people in the school, their 12 first (decision 0504)', async ({ page }) => {
