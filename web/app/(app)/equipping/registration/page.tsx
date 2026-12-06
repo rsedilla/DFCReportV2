@@ -8,6 +8,7 @@ import { SearchResults } from '@/components/search-results';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
+import { SavedNote } from '@/components/ui/saved-note';
 import { SearchField } from '@/components/ui/field';
 import { CONTROL_BAR } from '@/components/ui/frame';
 import { HeaderCell, Table, rowClasses } from '@/components/ui/table';
@@ -52,6 +53,8 @@ import { idempotencyKeyFor, useWriteKey } from '@/lib/idempotency';
 export default function RegistrationPage() {
   const [term, setTerm] = useState<Term>(() => currentTerm());
   const [open, setOpen] = useState(false);
+  // What the last save did, said on the page once its dialog has closed (decision 0525).
+  const [done, setDone] = useState<string | null>(null);
   const counts = useQuery({
     queryKey: ['equipping', 'registrations', 'counts', term.term_year, term.term_number],
     queryFn: ({ signal }) => getRegistrationCounts(term, signal),
@@ -77,9 +80,14 @@ export default function RegistrationPage() {
           </Button>
         </div>
       </div>
+      <SavedNote text={done} boxed />
       {/* Keyed by the term and level, so another starts on its first page. */}
-      <RegistrationList key={`${term.level}-${term.term_year}-${term.term_number}`} term={term} />
-      <RegisterDialog term={term} open={open} onClose={() => setOpen(false)} />
+      <RegistrationList
+        key={`${term.level}-${term.term_year}-${term.term_number}`}
+        term={term}
+        onDone={setDone}
+      />
+      <RegisterDialog term={term} open={open} onClose={() => setOpen(false)} onDone={setDone} />
     </EquippingFrame>
   );
 }
@@ -114,7 +122,7 @@ function StatusPill({ status }: { status: Registration['status'] }) {
   return <Tag>&#10003;&nbsp;{STATUS_LABELS[status]}</Tag>;
 }
 
-function RegistrationList({ term }: { term: Term }) {
+function RegistrationList({ term, onDone }: { term: Term; onDone: (done: string) => void }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const list = useQuery({
     queryKey: ['equipping', 'registrations', term, cursor],
@@ -223,7 +231,7 @@ function RegistrationList({ term }: { term: Term }) {
           </Button>
         </div>
       ) : null}
-      <CancelDialog registration={cancelling} onClose={() => setCancelling(null)} />
+      <CancelDialog registration={cancelling} onClose={() => setCancelling(null)} onDone={onDone} />
     </>
   );
 }
@@ -231,9 +239,11 @@ function RegistrationList({ term }: { term: Term }) {
 function CancelDialog({
   registration,
   onClose,
+  onDone,
 }: {
   registration: Registration | null;
   onClose: () => void;
+  onDone: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
@@ -247,6 +257,7 @@ function CancelDialog({
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
+      onDone(`Cancelled ${registration?.person.full_name ?? 'the'}’s registration.`);
       setReason('');
       renewWriteKey();
       onClose();
@@ -272,7 +283,7 @@ function CancelDialog({
         <FailureNotice failure={cancel.isError ? describeFailure(cancel.error) : null} />
         <DialogActions>
           <Button type="submit" disabled={cancel.isPending}>
-            Cancel registration
+            {cancel.isPending ? 'Cancelling…' : 'Cancel registration'}
           </Button>
           <Button type="button" variant="secondary" onClick={onClose} data-autofocus>
             Keep it
@@ -283,7 +294,17 @@ function CancelDialog({
   );
 }
 
-function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; onClose: () => void }) {
+function RegisterDialog({
+  term,
+  open,
+  onClose,
+  onDone,
+}: {
+  term: Term;
+  open: boolean;
+  onClose: () => void;
+  onDone: (done: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [searched, setSearched] = useState<string | null>(null);
@@ -294,6 +315,10 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
   const [note, setNote] = useState('');
   const [showErrors, setShowErrors] = useState(false);
   const [writeKey, renewWriteKey] = useWriteKey();
+  // Which button saved, so only it reads Registering…, and who *Register and add another* just
+  // registered, said in the dialog it leaves open (decision 0525).
+  const [andAnotherPending, setAndAnotherPending] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
 
   const reset = () => {
     setQuery('');
@@ -354,6 +379,8 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
     if (person === null || !ticked || (needsReason && reason.trim() === '')) {
       return;
     }
+    const name = person.full_name;
+    setAndAnotherPending(andAnother);
     try {
       await save.mutateAsync();
     } catch {
@@ -361,8 +388,13 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
       return;
     }
     await queryClient.invalidateQueries({ queryKey: ['equipping', 'registrations'] });
+    const done = `Registered ${name} for ${LEVEL_LABELS[term.level]}.`;
+    onDone(done);
     reset();
-    if (!andAnother) {
+    if (andAnother) {
+      setAdded(`${done} Search for the next person.`);
+    } else {
+      setAdded(null);
       onClose();
     }
   };
@@ -372,6 +404,7 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
       open={open}
       onClose={() => {
         reset();
+        setAdded(null);
         onClose();
       }}
       title={`Register for ${LEVEL_LABELS[term.level]}`}
@@ -383,6 +416,7 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
           : 'fees and the manual are paid outside DREAMS'}
       </p>
 
+      <SavedNote text={added} boxed />
       {person === null ? (
         <div className="mt-4">
           <form
@@ -550,10 +584,10 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
           <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
           <DialogActions>
             <Button type="submit" disabled={save.isPending}>
-              Register
+              {save.isPending && !andAnotherPending ? 'Registering…' : 'Register'}
             </Button>
             <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => void submit(true)}>
-              Register and add another
+              {save.isPending && andAnotherPending ? 'Registering…' : 'Register and add another'}
             </Button>
             {/* On a phone the title bar's close button is the way out (decision 0500). */}
             <Button
@@ -562,6 +596,7 @@ function RegisterDialog({ term, open, onClose }: { term: Term; open: boolean; on
               className="max-lg:hidden"
               onClick={() => {
                 reset();
+                setAdded(null);
                 onClose();
               }}
             >
