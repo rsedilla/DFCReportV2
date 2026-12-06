@@ -65,4 +65,12 @@ before it saved any lesson was in no class that met: a wrong class, or this one,
 mistake. They may be enrolled from the first lesson. An enrollment counts against it when its
 class saved a lesson held on or before the day it ended.
 
+**5. A lesson saved later in the earlier class changes nothing.** Point 4 is checked when the
+student is enrolled. An earlier class encoded late may save a lesson afterwards, held while the
+student was still in it, and so become a class that met. The enrollment from the first lesson is
+left as it is, and the earlier class keeps what it records for them; the save is not refused and
+nothing is flagged (owner, 2026-12-06, "proceed in your recommendation"). The same holds where the
+save and the enrollment land together, the two locking different classes. Raised as a Stop
+Condition by `architecture-guardian`'s second review of this ruling.
+
 Previous: [2026-12-05 — A Guide's class card counts their students, and a save of who came says it saved](0523-a-guides-card-counts-their-students-and-a-save-of-who-came-says-it-saved.md)
