@@ -7,7 +7,6 @@ import { useSearchParams } from 'next/navigation';
 
 import { PAGE_WIDTH } from '@/components/app-shell';
 import { PeopleTabs } from '@/components/people-tabs';
-import { buttonClasses } from '@/components/ui/button';
 import { Button } from '@/components/ui/button';
 import { CursorPager } from '@/components/ui/cursor-pager';
 import { FailureNotice } from '@/components/ui/failure-notice';
@@ -26,7 +25,6 @@ import {
 } from '@/lib/people';
 import { useScreenAddress } from '@/lib/screen-address';
 import { useSearchTerm } from '@/lib/search-term';
-import { cn } from '@/lib/utils';
 import { LoadingBlocks } from '@/components/ui/loading-blocks';
 
 /**
@@ -142,13 +140,13 @@ function PeopleList() {
           noValidate
         >
           <SearchField
-            label="Search by name or Member ID"
+            label="Find someone to edit, by name or Member ID"
             // What the label does not say, from `sm` up (decision 0455).
             labelAside={
               <InfoToggle label="How to find someone" small className="hidden sm:inline-flex">
                 <span className="block font-bold">Finds the people you oversee</span>
-                Type a name or a Member ID, then Search. Not there? Add searches the whole church as
-                you type, so look there before adding someone new.
+                Type a name or a Member ID, then Search. Not there? Add People checks the whole
+                church as you type the name, so start there before adding someone new.
               </InfoToggle>
             }
             name="q"
@@ -161,20 +159,7 @@ function PeopleList() {
               </Button>
             }
           />
-          {/* Add kept apart from the search bar (decision 0416). */}
-          <div className="flex gap-3 sm:ml-3">
-            {mayAdd ? (
-              // Reads Add, the tab being Add People (owner, 2026-10-15, decision 0354); its name
-              // says what it adds, and holds the word shown (WCAG 2.5.3).
-              <Link
-                href="/people/new"
-                aria-label="Add a person"
-                className={cn(buttonClasses('secondary'))}
-              >
-                Add
-              </Link>
-            ) : null}
-          </div>
+          {/* No Add button: adding is the Add People tab (decision 0526). */}
         </form>
 
         {/* Mounted always, per `FailureNotice`'s own rule. */}
@@ -211,8 +196,8 @@ function PeopleList() {
               <p className="text-sm">Nobody you oversee matches &ldquo;{submitted}&rdquo;.</p>
               {mayAdd ? (
                 <p className="text-muted mt-2 text-sm leading-relaxed">
-                  They may still be elsewhere in the church. Adding a person searches the whole church
-                  as you type, so start there rather than assuming they are new.
+                  They may still be elsewhere in the church. Add People checks the whole church as
+                  you type the name, so start there rather than assuming they are new.
                 </p>
               ) : null}
             </div>

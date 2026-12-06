@@ -11,15 +11,19 @@ import { useOffered } from '@/lib/screen-guard';
 import { cn } from '@/lib/utils';
 
 /**
- * The tabs of the People item: People, then No Leader Yet (decision 0381) and
+ * The tabs of the People item: Add People, the add form, for an account holding `people.create`,
+ * and Edit People, the search (decision 0526); then No Leader Yet (decision 0381) and
  * Family Tree (decision 0341) on Full view screens alone. *# of People* is a report and is under Reports (decision 0376). Each is its own
  * address, so Back, a reload and every existing link keep working. The chosen tab opens into
  * the pane that holds everything of it (owner's choice of 2026-10-05). *Absent 3+ Months* is the
  * fourth, on the Full view screens too (decision 0397).
  */
 const TABS = [
-  // Named for what the tab is for (owner, 2026-10-15, decision 0354); the sidebar item stays People.
-  { href: '/people', label: 'Add People', name: undefined, fullOnly: false, recordingOnly: false },
+  // Named for what the tab is for (owner, 2026-10-15, decision 0354); the sidebar item stays
+  // People. Add People opens on the form itself, and the search is Edit People (owner, 2026-12-06,
+  // decision 0526): a leader tapping Add People met a search box and did not find the form.
+  { href: '/people/new', label: 'Add People', name: undefined, fullOnly: false, recordingOnly: false },
+  { href: '/people', label: 'Edit People', name: undefined, fullOnly: false, recordingOnly: false },
   // A leader without Full view's people two levels down (decision 0422); a Full view leader
   // reads the same list inside Family Tree.
   { href: '/people/mine', label: 'My People', name: undefined, fullOnly: false, recordingOnly: true },
@@ -46,8 +50,11 @@ export function PeopleTabs({
   // A tab whose page is not on this account's screens is not offered (decision 0379): the
   // Senior Pastors reach a person's page from a name and have no People item, so no tab.
   const offered = useOffered();
+  // Add People only for an account that may add a person (decision 0350).
+  const mayAdd = (me.data?.capabilities ?? []).some((grant) => grant.capability === 'people.create');
   const shown = TABS.filter(
     (tab) =>
+      (tab.href !== '/people/new' || mayAdd) &&
       (!tab.fullOnly || me.data?.screens === 'FULL') &&
       (!tab.recordingOnly || me.data?.screens === 'RECORDING') &&
       offered(tab.href),
