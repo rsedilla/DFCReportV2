@@ -1563,6 +1563,45 @@ const SCANS = [
       await expect(page.getByRole('heading', { name: /^Ready to enroll/ })).toBeVisible();
     },
   },
+  {
+    // The Admin's In the class from, its first lesson chosen and the reason asked (decision 0524).
+    name: 'equipping enrollment, in the class from',
+    route: '/equipping/enrollment',
+    async before(page: import('@playwright/test').Page) {
+      await mockSignedIn(page);
+      await mockRegistrar(page);
+      const grant = (capability: string) => ({
+        capability,
+        scope_type: 'WHOLE_CHURCH',
+        scope_network: null,
+        read_only: false,
+        source: 'ROLE',
+      });
+      await page.route('**/api/v1/auth/me', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            account_id: '4f8c1d6a-0f1e-4b2a-9c3d-5e6f7a8b9c0e',
+            person_id: '9a1b2c3d-4e5f-4061-8273-8495a6b7c8da',
+            email: 'admin@example.invalid',
+            first_name: 'Amparo',
+            roles: ['ADMIN'],
+            screens: 'EQUIPPING',
+            people_i_oversee: false,
+            privacy_notice: { version: '2026-11-16', acknowledged_at: '2026-11-16T01:00:00.000Z' },
+            capabilities: [grant('equipping.manage'), grant('records.backdate_effective_date')],
+          }),
+        }),
+      );
+      await mockEquipping(page);
+    },
+    async arrange(page: import('@playwright/test').Page) {
+      const box = page.getByRole('group', { name: /In the class from/ });
+      await box.getByRole('radio', { name: /^Its first lesson/ }).check();
+      await expect(box.getByLabel('Reason')).toBeVisible();
+    },
+  },
   // Final grades (decision 0508): the Registrar's page, its posting dialog, and a class's grades
   // as its Coordinator checks them.
   {

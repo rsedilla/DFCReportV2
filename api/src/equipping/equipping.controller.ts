@@ -661,6 +661,7 @@ export class EquippingController {
       body.registration_ids,
       claim,
       body.start_from_lesson_1 ?? [],
+      { fromFirstLesson: body.in_class_from === 'FIRST_LESSON', reason: body.reason },
     );
   }
 

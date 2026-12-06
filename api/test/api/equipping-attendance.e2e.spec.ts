@@ -205,7 +205,8 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
     await enrol(['Ben', 'Carlo', 'Dino']);
     // Enrolled before the first lesson, as a class's students are: a student who joined after a
     // lesson is not marked for it (decision 0503), which the case below that enrols Eli pins.
-    // No route backdates an enrollment and the history trigger refuses it, so the fixture lifts
+    // No route sets an enrollment to start on a day of its choosing (decision 0524 reaches only
+    // a class's first lesson) and the history trigger refuses changing one, so the fixture lifts
     // the trigger inside one transaction, which restores it whatever happens.
     await db.transaction().execute(async (trx) => {
       await sql`ALTER TABLE equipping_enrollments DISABLE TRIGGER equipping_enrollments_history_kept`.execute(
@@ -754,8 +755,9 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
     }).expect(200);
     await enrol(['Eli']);
     ids = await idsByName();
-    // Eli joined A after both lessons, three days after lesson 8. No route backdates an
-    // enrollment, so the fixture lifts the history trigger as `beforeEach` does.
+    // Eli joined A after both lessons, three days after lesson 8. No route sets that day (decision
+    // 0524 reaches only a class's first lesson), so the fixture lifts the history trigger as
+    // `beforeEach` does.
     await db.transaction().execute(async (trx) => {
       await sql`ALTER TABLE equipping_enrollments DISABLE TRIGGER equipping_enrollments_history_kept`.execute(
         trx,
@@ -1130,5 +1132,138 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
         })
         .execute(),
     ).rejects.toThrow(/on or after the lesson/);
+  });
+
+  describe('In the class from its first lesson (decision 0524)', () => {
+    /** Registered for the term and in no class, under Ramon with a birthday. */
+    const register = async (name: string) => {
+      const person = await createPerson(db, {
+        firstName: name,
+        network: 'MENS',
+        birthDate: '1999-02-01',
+      });
+      await assignTo(db, person.id, ramon.id);
+      const reg = await post(registrar, 'equipping/registrations', {
+        ...TERM,
+        person_id: person.id,
+        bible_confirmed: true,
+        manual_confirmed: true,
+        exception_reason: 'Their leader confirms they attend.',
+      }).expect(201);
+      return { person, registration: (reg.body as { id: string }).id };
+    };
+    const enrolFromFirst = (account: TestAccount, registration: string, body: object = {}) =>
+      post(account, `equipping/classes/${classId}/enrollments`, {
+        registration_ids: [registration],
+        in_class_from: 'FIRST_LESSON',
+        reason: 'Class began before it was encoded',
+        ...body,
+      });
+
+    it('lets the Admin enroll a student from the first lesson, so a lesson already held is theirs to tick', async () => {
+      let ids = await idsByName();
+      await post(teacher, `equipping/classes/${classId}/lessons/8`, {
+        held_on: nearLesson8(0),
+        came: [ids.get('Ben')],
+      }).expect(200);
+      const eli = await register('Eli');
+      const res = await enrolFromFirst(admin, eli.registration).expect(201);
+      expect(res.body).toMatchObject({ in_class_from: firstLesson });
+
+      const started = await sql<{ d: string }>`
+        SELECT (started_at AT TIME ZONE 'Asia/Manila')::date::text AS d
+          FROM equipping_enrollments WHERE registration_id = ${eli.registration}`.execute(db);
+      expect(started.rows[0].d).toBe(firstLesson);
+
+      // Lesson 8 is not before he joined: nothing owed as a make-up, and the Teacher ticks him.
+      ids = await idsByName();
+      let r = await read(teacher);
+      expect(r.students.find((s) => s.enrollment_id === ids.get('Eli'))!.marks).toEqual([]);
+      expect(r.owed.filter((o) => o.enrollment_id === ids.get('Eli'))).toEqual([]);
+      await post(teacher, `equipping/classes/${classId}/lessons/8`, {
+        held_on: nearLesson8(0),
+        came: [ids.get('Ben'), ids.get('Eli')],
+        version: 1,
+      }).expect(200);
+      r = await read(teacher);
+      expect(r.students.find((s) => s.enrollment_id === ids.get('Eli'))!.marks).toEqual([
+        expect.objectContaining({ lesson: 8, came: true, made_up_on: null }),
+      ]);
+
+      const entry = await db
+        .selectFrom('audit_log')
+        .select('after')
+        .where('action', '=', 'equipping_enrollment.created')
+        .where('target_id', '=', eli.person.id)
+        .executeTakeFirstOrThrow();
+      expect(entry.after).toMatchObject({
+        in_class_from: firstLesson,
+        reason: 'Class began before it was encoded',
+      });
+    });
+
+    it('is the Admin’s alone: the Registrar is refused and nobody is enrolled', async () => {
+      const eli = await register('Eli');
+      const refused = await enrolFromFirst(registrar, eli.registration).expect(403);
+      expect((refused.body as { error: { code: string } }).error.code).toBe('CAPABILITY_DENIED');
+      const rows = await db
+        .selectFrom('equipping_enrollments')
+        .select('id')
+        .where('registration_id', '=', eli.registration)
+        .execute();
+      expect(rows).toEqual([]);
+    });
+
+    it('needs a reason, and takes one only with the first lesson', async () => {
+      const eli = await register('Eli');
+      await enrolFromFirst(admin, eli.registration, { reason: undefined }).expect(422);
+      await post(admin, `equipping/classes/${classId}/enrollments`, {
+        registration_ids: [eli.registration],
+        reason: 'No first lesson asked for',
+      }).expect(422);
+      await enrolFromFirst(admin, eli.registration, { reason: '   ' }).expect(422);
+    });
+
+    it('refuses a class that has not met, and somebody already in a class this term', async () => {
+      const ahead = new Date(`${today}T00:00:00Z`);
+      ahead.setUTCDate(ahead.getUTCDate() + 7);
+      const later = (
+        (
+          await post(coordinator, 'equipping/classes', {
+            ...TERM,
+            name: 'Life Class B',
+            day_of_week: 3,
+            time_of_day: '19:00',
+            first_lesson_on: ahead.toISOString().slice(0, 10),
+            encounter_season_id: seasonId,
+            teacher_person_id: mario.id,
+          }).expect(201)
+        ).body as { id: string }
+      ).id;
+      const eli = await register('Eli');
+      const notYet = await post(admin, `equipping/classes/${later}/enrollments`, {
+        registration_ids: [eli.registration],
+        in_class_from: 'FIRST_LESSON',
+        reason: 'Class began before it was encoded',
+      }).expect(409);
+      expect(JSON.stringify(notYet.body)).toMatch(/has not met yet/);
+
+      // In Life Class B, withdrawn, then enrolled here from the first lesson: refused.
+      await post(admin, `equipping/classes/${later}/enrollments`, {
+        registration_ids: [eli.registration],
+      }).expect(201);
+      const enrollment = (
+        await db
+          .selectFrom('equipping_enrollments')
+          .select('id')
+          .where('registration_id', '=', eli.registration)
+          .executeTakeFirstOrThrow()
+      ).id;
+      await post(admin, `equipping/enrollments/${enrollment}/withdraw`, {
+        reason: 'Enrolled in the wrong class',
+      }).expect(200);
+      const refused = await enrolFromFirst(admin, eli.registration).expect(409);
+      expect(JSON.stringify(refused.body)).toMatch(/was in a class this term before/);
+    });
   });
 });
