@@ -249,9 +249,10 @@ rewritten to remove that language, because resolving each by inference is how a
 false cross-reference gets introduced, and this log records enough of those
 already. Each file carries previous/next links instead, so a positional reference
 resolves exactly as well as it did in the single file and no better. *Recounted on
-2026-12-04, the trigger being decision 0522: of 521 files, 520 carry
-`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0522 each moved the first
+2026-12-05, the trigger being decision 0523: of 522 files, 521 carry
+`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0523 each moved the first
 two and neither of the others, none of them carrying a `Next:`. The recount before this one was dated
+2026-12-04 and triggered by 0522, and was left stale by 0523 the next day. The one before that was dated
 2026-12-02 and triggered by 0520 meeting 0519 and 0521 on `main`, and was left stale by 0522 two days later. The one before that was dated
 2026-12-02 and triggered by 0521, and was left stale by 0520 arriving from PR #581 the same day; 0520's own
 recount on its branch, dated 2026-11-30, set 0519 aside and never reached `main`. The one before that was dated
@@ -1093,6 +1094,7 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-11-30 — [*People* carries *Cell Groups* beside *# of People*](docs/decisions/0520-people-carries-cell-groups.md)
 - 2026-12-01 — [Attendance before the system counts toward a person's stage](docs/decisions/0521-attendance-before-the-system.md), point 1 amended by decision 0522 on 2026-12-04
 - 2026-12-04 — [Attendance before the system tops at Regular](docs/decisions/0522-before-the-system-tops-at-regular.md)
+- 2026-12-05 — [A Guide's class card counts their students, and a save of who came says it saved](docs/decisions/0523-a-guides-card-counts-their-students-and-a-save-of-who-came-says-it-saved.md)
 
 ### Open — awaiting a ruling
 

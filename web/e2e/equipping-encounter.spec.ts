@@ -77,4 +77,8 @@ test('from the weekend’s first day, the Registrar saves who came', async ({ pa
     network: 'MENS',
     came: [ENCOUNTER_IDS.jose],
   });
+  // The save is confirmed beside the button, with what it holds, until a tick changes (decision 0523).
+  await expect(form.getByText(/^✓ Saved at \d{1,2}:\d{2} (am|pm): 1 came, 1 did not$/)).toBeVisible();
+  await form.getByRole('checkbox', { name: /Tan, Wilfredo/ }).check();
+  await expect(form.getByText(/✓ Saved at/)).toHaveCount(0);
 });
