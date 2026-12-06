@@ -41,7 +41,7 @@ its week has closed, as any lesson is.
   now names it. That rests on the ruling, not on reading the list as a rule: whether it is a rule
   or an enumeration stays open. The Registrar is not offered it and is refused it. A reason is
   required, and a reason sent without it is refused.
-- **Only where it is true.** It is refused for a class whose first lesson has not come, for
+- **Only where it is true.** It is refused for a class whose first lesson is not before today, for
   somebody joining at Lesson 6 (decision 0512), who keeps lessons 1 to 4 from an earlier class,
   and for somebody who was in a class this term while it met (point 4).
 - **Kept.** The enrollment's `equipping_enrollment.created` audit entry carries the date they are
@@ -56,7 +56,9 @@ its week has closed, as any lesson is.
 earlier day after the Admin enrolled students from the first lesson, it would leave the day they
 joined after it, which is what this ruling exists to prevent. So that correction is refused while
 the class holds an open enrollment from its first lesson; a correction to a later day stays
-allowed, since they were in the class before it.
+allowed, since they were in the class before it. Such an enrollment is recognised by its start,
+the first moment of a Manila day, which only this option writes, not by the first lesson as it
+stands, so a later correction does not open the way to an earlier one.
 
 **4. An earlier enrollment counts only where its class met.** Somebody withdrawn from a class
 before it saved any lesson was in no class that met: a wrong class, or this one, entered by

@@ -1635,8 +1635,12 @@ export class EquippingService {
 
       // **Not earlier once a student is in the class from its first lesson** (decision 0524,
       // owner 2026-12-06): their enrollment starts at that day's first moment and never moves,
-      // so an earlier first lesson would leave it before they joined. Such an enrollment is the
-      // one that starts exactly then; the class row is locked, so none is added meanwhile.
+      // so an earlier first lesson would leave it before they joined. Such an enrollment is one
+      // that starts at exactly the first moment of a Manila day, which only this option writes
+      // (any other enrollment starts at the moment it was made). It is not matched against the
+      // first lesson as it stands: a correction to a later day is allowed, and matching the
+      // current date would let a second correction move it earlier past them. The class row is
+      // locked, so none is added meanwhile.
       if (after.first_lesson_on < before.first_lesson_on) {
         const fromFirst = await trx
           .selectFrom('equipping_enrollments')
@@ -1644,9 +1648,7 @@ export class EquippingService {
           .where('class_id', '=', classId)
           .where('ended_at', 'is', null)
           .where(
-            'started_at',
-            '=',
-            sql<Date>`(${before.first_lesson_on}::date)::timestamp AT TIME ZONE 'Asia/Manila'`,
+            sql<boolean>`started_at = ((started_at AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila'`,
           )
           .executeTakeFirst();
         if (fromFirst !== undefined) {

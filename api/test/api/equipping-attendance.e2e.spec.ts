@@ -207,16 +207,17 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
     // lesson is not marked for it (decision 0503), which the case below that enrols Eli pins.
     // No route sets an enrollment to start on a day of its choosing (decision 0524 reaches only
     // a class's first lesson) and the history trigger refuses changing one, so the fixture lifts
-    // the trigger inside one transaction, which restores it whatever happens.
+    // the trigger inside one transaction, which restores it whatever happens. The start is in the
+    // afternoon, as an enrollment made on a screen is: a start at a day's first moment is what
+    // marks an enrollment from the first lesson (decision 0524, point 3).
     await db.transaction().execute(async (trx) => {
       await sql`ALTER TABLE equipping_enrollments DISABLE TRIGGER equipping_enrollments_history_kept`.execute(
         trx,
       );
       await sql`
         UPDATE equipping_enrollments
-           SET started_at = (${firstLesson}::date - 1)::timestamp AT TIME ZONE 'Asia/Manila'`.execute(
-        trx,
-      );
+           SET started_at = ((${firstLesson}::date - 1)::timestamp + interval '14 hours 32 minutes 10.123 seconds')
+                            AT TIME ZONE 'Asia/Manila'`.execute(trx);
       await sql`ALTER TABLE equipping_enrollments ENABLE TRIGGER equipping_enrollments_history_kept`.execute(
         trx,
       );
@@ -1312,6 +1313,10 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
       expect(JSON.stringify(refused.body)).toMatch(/not moved earlier/);
       // Later stays allowed: they were in the class before it.
       await correct(shift(7)).expect(200);
+      // And a later correction does not open the way to an earlier one: Eli is still in the
+      // class from the first moment of the day he joined it.
+      const again = await correct(shift(-3)).expect(409);
+      expect(JSON.stringify(again.body)).toMatch(/not moved earlier/);
     });
   });
 });
