@@ -10,6 +10,7 @@ import { SolGradeChangeDialog } from '@/components/sol-grade-change-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
+import { SavedNote } from '@/components/ui/saved-note';
 import { CONTROL_BAR } from '@/components/ui/frame';
 import {
   currentTerm,
@@ -98,9 +99,12 @@ function ClassView({ classId }: { classId: string }) {
 /** The grades, with the Admin's *Change…* on a posted class (decision 0513). */
 function ClassGradesView({ data }: { data: ClassGrades }) {
   const [changing, setChanging] = useState<string | null>(null);
+  // The change just saved, said once its dialog has closed (decision 0525).
+  const [changed, setChanged] = useState<string | null>(null);
   const student = data.students.find((s) => s.enrollment_id === changing) ?? null;
   return (
     <>
+      <SavedNote text={changed} boxed className="mb-3" />
       <GradesPanel
         data={data}
         coordinatorView={false}
@@ -117,6 +121,7 @@ function ClassGradesView({ data }: { data: ClassGrades }) {
           className={data.class.name}
           levelName={LEVEL_LABELS[data.class.level]}
           postedAt={data.status.posted?.at ?? null}
+          onDone={setChanged}
         />
       ) : student ? (
         <GradeChangeDialog
@@ -125,6 +130,7 @@ function ClassGradesView({ data }: { data: ClassGrades }) {
           onClose={() => setChanging(null)}
           student={student}
           className={data.class.name}
+          onDone={setChanged}
         />
       ) : null}
     </>
@@ -148,7 +154,8 @@ function PostButton({ data }: { data: ClassGrades }) {
   const sol = data.class.level !== undefined && data.class.level !== 'LIFE_CLASS';
   if (phase === 'POSTED') {
     return (
-      <p className="text-sm font-semibold">
+      <p className="text-sm font-semibold" role="status">
+        ✓{' '}
         {data.may_change
           ? 'Posted. Only the Admin changes a lesson after posting, with a reason. Every change is kept.'
           : 'Posted. A change now is made by the Admin, with a reason.'}
@@ -182,7 +189,7 @@ function PostButton({ data }: { data: ClassGrades }) {
         <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
         <DialogActions>
           <Button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
-            Post grades
+            {save.isPending ? 'Posting…' : 'Post grades'}
           </Button>
           <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>
             Cancel

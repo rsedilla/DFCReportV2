@@ -7,6 +7,7 @@ import { longDay } from '@/components/growth-controls';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
+import { SavedNote } from '@/components/ui/saved-note';
 import { Field } from '@/components/ui/field';
 import {
   listName,
@@ -92,6 +93,8 @@ export function QuizAndBook({ data }: { data: ClassAttendance }) {
   const items = data.quiz?.items ?? null;
   const scored = data.students.some((s) => (s.quiz?.tries.length ?? 0) > 0);
   const [scoring, setScoring] = useState<{ student: AttendanceStudent; tryNumber: number } | null>(null);
+  // The last save on this tab, said under its heading until the next one (decision 0525).
+  const [note, setNote] = useState<string | null>(null);
   const byWhom = useByWhom();
   return (
     <div>
@@ -102,7 +105,8 @@ export function QuizAndBook({ data }: { data: ClassAttendance }) {
         Enter each score out of the quiz&rsquo;s items: 70% passes, with two retakes before final grades. Every score is
         kept. Tick the book once it is read.
       </p>
-      {data.may_record ? <QuizItems classId={data.class.id} items={items} scored={scored} /> : null}
+      <SavedNote text={note} className="mt-2" />
+      {data.may_record ? <QuizItems classId={data.class.id} items={items} scored={scored} onDone={setNote} /> : null}
       {items === null ? (
         <p className="text-muted mt-3 text-sm">
           {data.may_record ? 'Enter the quiz’s number of items to record scores.' : 'No quiz recorded yet.'}
@@ -204,6 +208,7 @@ export function QuizAndBook({ data }: { data: ClassAttendance }) {
                         classId={data.class.id}
                         student={s}
                         disabled={!data.may_record}
+                        onDone={setNote}
                       />
                     </td>
                     {data.may_record ? (
@@ -236,12 +241,23 @@ export function QuizAndBook({ data }: { data: ClassAttendance }) {
         items={items}
         scoring={scoring}
         onClose={() => setScoring(null)}
+        onDone={setNote}
       />
     </div>
   );
 }
 
-function QuizItems({ classId, items, scored }: { classId: string; items: number | null; scored: boolean }) {
+function QuizItems({
+  classId,
+  items,
+  scored,
+  onDone,
+}: {
+  classId: string;
+  items: number | null;
+  scored: boolean;
+  onDone: (done: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState(items === null ? '' : String(items));
   const [writeKey, renewWriteKey] = useWriteKey();
@@ -251,6 +267,7 @@ function QuizItems({ classId, items, scored }: { classId: string; items: number 
       return setQuiz(classId, body, idempotencyKeyFor('equipping-quiz', writeKey, { classId, ...body }));
     },
     onSuccess: async () => {
+      onDone(`Saved the quiz as ${value} items.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -280,7 +297,7 @@ function QuizItems({ classId, items, scored }: { classId: string; items: number 
       </div>
       {scored ? null : (
         <Button type="submit" variant="secondary" className="w-auto" disabled={!valid || save.isPending || Number(value) === items}>
-          {items === null ? 'Save items' : 'Change items'}
+          {save.isPending ? 'Saving…' : items === null ? 'Save items' : 'Change items'}
         </Button>
       )}
       <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
@@ -288,7 +305,17 @@ function QuizItems({ classId, items, scored }: { classId: string; items: number 
   );
 }
 
-function BookTick({ classId, student, disabled }: { classId: string; student: AttendanceStudent; disabled: boolean }) {
+function BookTick({
+  classId,
+  student,
+  disabled,
+  onDone,
+}: {
+  classId: string;
+  student: AttendanceStudent;
+  disabled: boolean;
+  onDone: (done: string) => void;
+}) {
   const queryClient = useQueryClient();
   // Shown at once, and put back if the save fails, so the box answers the click.
   const [read, setRead] = useState(student.book_read ?? false);
@@ -298,7 +325,9 @@ function BookTick({ classId, student, disabled }: { classId: string; student: At
       const body = { enrollment_id: student.enrollment_id, read: next };
       return recordBook(classId, body, idempotencyKeyFor('equipping-book', writeKey, { classId, ...body }));
     },
-    onSuccess: async () => {
+    onSuccess: async (_, next) => {
+      const name = student.person.full_name ?? 'The student';
+      onDone(next ? `Saved: ${name} read the book.` : `Saved: ${name} has not read the book.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -330,11 +359,13 @@ function ScoreDialog({
   items,
   scoring,
   onClose,
+  onDone,
 }: {
   classId: string;
   items: number | null;
   scoring: { student: AttendanceStudent; tryNumber: number } | null;
   onClose: () => void;
+  onDone: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const existing = scoring?.student.quiz?.tries.find((t) => t.try === scoring.tryNumber);
@@ -346,6 +377,9 @@ function ScoreDialog({
       return recordQuizTry(classId, body, idempotencyKeyFor('equipping-quiz-try', writeKey, { classId, ...body }));
     },
     onSuccess: async () => {
+      onDone(
+        `Saved try ${scoring?.tryNumber ?? ''} for ${scoring?.student.person.full_name ?? 'the student'}: ${value} of ${items ?? ''}.`,
+      );
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       onClose();
@@ -382,7 +416,7 @@ function ScoreDialog({
       <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
       <DialogActions>
         <Button type="button" disabled={!valid || save.isPending} onClick={() => save.mutate()}>
-          {existing ? 'Save correction' : 'Save score'}
+          {save.isPending ? 'Saving…' : existing ? 'Save correction' : 'Save score'}
         </Button>
         <Button type="button" variant="secondary" onClick={onClose}>
           Cancel
@@ -400,13 +434,15 @@ function ScoreDialog({
  */
 export function OwedItemsCard({ data }: { data: ClassAttendance }) {
   const [ticking, setTicking] = useState<OwedItems | null>(null);
+  // The last tick or untick, said here even when nothing is left owed (decision 0525).
+  const [note, setNote] = useState<string | null>(null);
   const rows = data.owed_items ?? [];
   // What was ticked late, one row a lesson's item, so a tick made by mistake can be unticked
   // (owner, 2026-11-26, as Google Classroom returns a turned-in piece of work).
   const late = data.students.flatMap((student) =>
     (student.brought_late ?? []).map((item) => ({ student, item })),
   );
-  if (rows.length === 0 && late.length === 0) {
+  if (rows.length === 0 && late.length === 0 && note === null) {
     return null;
   }
   return (
@@ -418,6 +454,7 @@ export function OwedItemsCard({ data }: { data: ClassAttendance }) {
         From lessons whose week has closed, or a make-up recorded without them. Tick them here when they are brought, and
         untick one ticked by mistake, until final grades are posted.
       </p>
+      <SavedNote text={note} className="mt-2" />
       {rows.length === 0 ? <p className="mt-3 text-sm">Nothing is owed.</p> : null}
       <ul className="mt-3 flex flex-col">
         {rows.map((row) => (
@@ -454,6 +491,7 @@ export function OwedItemsCard({ data }: { data: ClassAttendance }) {
                 student={student}
                 item={item}
                 mayRecord={data.may_record}
+                onDone={setNote}
               />
             ))}
           </ul>
@@ -464,6 +502,7 @@ export function OwedItemsCard({ data }: { data: ClassAttendance }) {
         classId={data.class.id}
         row={ticking}
         onClose={() => setTicking(null)}
+        onDone={setNote}
       />
     </section>
   );
@@ -474,11 +513,13 @@ function BroughtLateRow({
   student,
   item,
   mayRecord,
+  onDone,
 }: {
   classId: string;
   student: AttendanceStudent;
   item: NonNullable<AttendanceStudent['brought_late']>[number];
   mayRecord: boolean;
+  onDone: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const byWhom = useByWhom();
@@ -489,6 +530,7 @@ function BroughtLateRow({
       return untickItemBrought(classId, body, idempotencyKeyFor('equipping-untick', writeKey, { classId, ...body }));
     },
     onSuccess: async () => {
+      onDone(`Unticked L${item.lesson} ${ITEM_WORDS[item.item]} for ${student.person.full_name ?? 'the student'}. It is owed again.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -510,7 +552,7 @@ function BroughtLateRow({
           disabled={untick.isPending}
           onClick={() => untick.mutate()}
         >
-          Untick
+          {untick.isPending ? 'Unticking…' : 'Untick'}
           <span className="sr-only">
             {' '}
             {what} for {student.person.full_name}
@@ -524,7 +566,17 @@ function BroughtLateRow({
   );
 }
 
-function BroughtDialog({ classId, row, onClose }: { classId: string; row: OwedItems | null; onClose: () => void }) {
+function BroughtDialog({
+  classId,
+  row,
+  onClose,
+  onDone,
+}: {
+  classId: string;
+  row: OwedItems | null;
+  onClose: () => void;
+  onDone: (done: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [broughtOn, setBroughtOn] = useState(manilaToday());
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -542,6 +594,7 @@ function BroughtDialog({ classId, row, onClose }: { classId: string; row: OwedIt
       }
     },
     onSuccess: async () => {
+      onDone(`Ticked what ${row?.person.full_name ?? 'the student'} brought.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       onClose();
@@ -595,7 +648,7 @@ function BroughtDialog({ classId, row, onClose }: { classId: string; row: OwedIt
       <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
       <DialogActions>
         <Button type="button" disabled={save.isPending || chosen.size === 0 || broughtOn === ''} onClick={() => save.mutate()}>
-          Tick what is brought
+          {save.isPending ? 'Saving…' : 'Tick what is brought'}
         </Button>
         <Button type="button" variant="secondary" onClick={onClose}>
           Cancel

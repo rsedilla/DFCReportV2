@@ -72,11 +72,11 @@ function CheckButton({ data }: { data: ClassGrades }) {
       <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
       {done ? (
         <p className="text-sm font-semibold" role="status">
-          Checked. {phase === 'WAITING_ADMIN' ? 'The Admin checks your own disciples next.' : 'The Registrar can post it.'}
+          ✓ Checked. {phase === 'WAITING_ADMIN' ? 'The Admin checks your own disciples next.' : 'The Registrar can post it.'}
         </p>
       ) : (
         <Button type="button" className="w-auto" disabled={!data.may_check || save.isPending} onClick={() => save.mutate()}>
-          Mark as checked
+          {save.isPending ? 'Checking…' : 'Mark as checked'}
         </Button>
       )}
     </>
