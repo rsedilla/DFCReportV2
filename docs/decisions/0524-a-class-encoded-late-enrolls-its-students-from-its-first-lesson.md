@@ -4,7 +4,9 @@ Owner rulings of 2026-12-04 and 2026-12-06. On 4 December: "just fix it in the b
 who register in life class is not made up but ticked", "only in life class class class name is
 LC101", "go ahead", then "Yes, run it". On 6 December, from screenshots of the Enrollment page
 today beside the proposal, after a look at how Moodle, PeopleSoft Campus Solutions, Canvas and
-Google Classroom handle a student entered after a class began: "Admin only".
+Google Classroom handle a student entered after a class began: "Admin only". Then, on two
+questions `architecture-guardian` raised on the build, both settled by the owner the same day as
+recommended: "Yes, A and A" (points 3 and 4).
 
 ## What happened
 
@@ -30,22 +32,35 @@ was touched, and nothing about how a lesson before joining is read changed.
 **2. In the class from its first lesson, from now on.** Enrolling into a class that has already
 met, the Admin may choose *In the class from: Its first lesson* instead of *Today*, with a
 reason. The student is then in the class from the first moment, Manila time, of its first
-lesson: the earlier of the day it was opened to start and the earliest lesson saved. No lesson
-of the class is before they joined, so the Teacher ticks them for every lesson as for anybody
-else, and a lesson already saved without them is corrected by its Teacher, or by the Admin once
+lesson. No lesson is dated before a class's first lesson, so none is before they joined: the
+Teacher ticks them for every lesson as for anybody else, and a lesson already saved without them is corrected by its Teacher, or by the Admin once
 its week has closed, as any lesson is.
 
-- **The Admin's alone.** It sets a date in the past, which is backdating, and backdating is
-  `records.backdate_effective_date` at Whole Church (section 7), held by the Admin alone. The
-  Registrar is not offered it and is refused it. A reason is required, and a reason sent without
-  it is refused.
-- **Only where it is true.** It is refused for a class that has not met yet, for somebody who was
-  in another class this term before (they were not in this one from its start), and for somebody
-  joining at Lesson 6 (decision 0512), who keeps lessons 1 to 4 from an earlier class.
+- **The Admin's alone**, by owner ruling. It is checked as `records.backdate_effective_date` at
+  Whole Church, which the Admin alone holds, and section 7's list of what that capability reaches
+  now names it. That rests on the ruling, not on reading the list as a rule: whether it is a rule
+  or an enumeration stays open. The Registrar is not offered it and is refused it. A reason is
+  required, and a reason sent without it is refused.
+- **Only where it is true.** It is refused for a class whose first lesson has not come, for
+  somebody joining at Lesson 6 (decision 0512), who keeps lessons 1 to 4 from an earlier class,
+  and for somebody who was in a class this term while it met (point 4).
 - **Kept.** The enrollment's `equipping_enrollment.created` audit entry carries the date they are
   in the class from and the reason. Nothing is added to the schema: an enrollment's start was
   always written once and never changed, and it still is.
 - **Today stays the default**, so a student who really joined late still owes the lessons held
-  before they came, as decision 0503 says.
+  before they came, as decision 0503 says. A student already enrolled is not changed to it:
+  nothing here moves an enrollment's start once written.
+
+**3. The first lesson is not moved earlier once a student is in the class from it.** Decision
+0510 lets the Coordinator correct a class's first lesson until a lesson is saved. Corrected to an
+earlier day after the Admin enrolled students from the first lesson, it would leave the day they
+joined after it, which is what this ruling exists to prevent. So that correction is refused while
+the class holds an open enrollment from its first lesson; a correction to a later day stays
+allowed, since they were in the class before it.
+
+**4. An earlier enrollment counts only where its class met.** Somebody withdrawn from a class
+before it saved any lesson was in no class that met: a wrong class, or this one, entered by
+mistake. They may be enrolled from the first lesson. An enrollment counts against it when its
+class saved a lesson held on or before the day it ended.
 
 Previous: [2026-12-05 — A Guide's class card counts their students, and a save of who came says it saved](0523-a-guides-card-counts-their-students-and-a-save-of-who-came-says-it-saved.md)

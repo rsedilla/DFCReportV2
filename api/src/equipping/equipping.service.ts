@@ -1633,6 +1633,30 @@ export class EquippingService {
         before.place !== after.place ||
         before.first_lesson_on !== after.first_lesson_on;
 
+      // **Not earlier once a student is in the class from its first lesson** (decision 0524,
+      // owner 2026-12-06): their enrollment starts at that day's first moment and never moves,
+      // so an earlier first lesson would leave it before they joined. Such an enrollment is the
+      // one that starts exactly then; the class row is locked, so none is added meanwhile.
+      if (after.first_lesson_on < before.first_lesson_on) {
+        const fromFirst = await trx
+          .selectFrom('equipping_enrollments')
+          .select('id')
+          .where('class_id', '=', classId)
+          .where('ended_at', 'is', null)
+          .where(
+            'started_at',
+            '=',
+            sql<Date>`(${before.first_lesson_on}::date)::timestamp AT TIME ZONE 'Asia/Manila'`,
+          )
+          .executeTakeFirst();
+        if (fromFirst !== undefined) {
+          throw new InvariantViolationError(
+            'Students are enrolled in this class from its first lesson, so the first lesson is not moved earlier.',
+            { field: 'first_lesson_on' },
+          );
+        }
+      }
+
       if (changed) {
         // The record first: the database refuses the change without it (migration 0057).
         await trx
@@ -2430,19 +2454,14 @@ export class EquippingService {
         }
       }
 
-      // **The day they are in the class from** (decision 0524): its first lesson, the earlier of
-      // the day it was opened to start and the earliest lesson saved, so a lesson the Teacher
-      // dated earlier is not left before they joined. Only for a class that has met, only for
-      // somebody never in a class this term, and never for one joining at Lesson 6, who keeps
-      // lessons 1 to 4 from elsewhere.
+      // **The day they are in the class from** (decision 0524): its first lesson. No lesson is
+      // dated before it, and it is not moved earlier once anyone is enrolled from it
+      // (`correctClass`). Only for a class whose first lesson has come, never for somebody who was
+      // in a class that met while they were in it, and never for one joining at Lesson 6, who
+      // keeps lessons 1 to 4 from elsewhere.
       let inClassFrom: string | null = null;
       if (from.fromFirstLesson) {
-        const earliest = await trx
-          .selectFrom('equipping_lessons')
-          .select((eb) => eb.fn.min('held_on').as('on'))
-          .where('class_id', '=', classId)
-          .executeTakeFirst();
-        const opened = String(
+        inClassFrom = String(
           (
             await trx
               .selectFrom('equipping_classes')
@@ -2451,24 +2470,28 @@ export class EquippingService {
               .executeTakeFirstOrThrow()
           ).first_lesson_on,
         );
-        const saved = earliest?.on == null ? null : String(earliest.on);
-        inClassFrom = saved !== null && saved < opened ? saved : opened;
         if (inClassFrom >= manilaDayOf(await databaseNow(trx))) {
           throw new InvariantViolationError(`${cls.name} has not met yet, so they join it today.`, {
             field: 'in_class_from',
           });
         }
+        // An earlier enrollment counts only where its class saved a lesson held on or before the
+        // day it ended (owner, 2026-12-06): one ended before its class ever met put them in no
+        // class that met, whether it was another class or this one.
         const before = await trx
-          .selectFrom('equipping_enrollments')
-          .select('registration_id')
+          .selectFrom('equipping_enrollments as e')
+          .innerJoin('equipping_lessons as l', 'l.class_id', 'e.class_id')
+          .select('e.registration_id')
           .distinct()
-          .where('registration_id', 'in', [...registrationIds])
-          .where('ended_at', 'is not', null)
+          .where('e.registration_id', 'in', [...registrationIds])
+          .where('e.ended_at', 'is not', null)
+          .whereRef('l.held_on', '<=', sql<string>`(e.ended_at AT TIME ZONE 'Asia/Manila')::date`)
           .execute();
         for (const row of before) {
           refusals.push({
             registration_id: row.registration_id,
-            reason: 'was in a class this term before, so was not in this one from its first lesson',
+            reason:
+              'was in a class that met this term before, so was not in this one from its first lesson',
           });
         }
         for (const reg of regs) {

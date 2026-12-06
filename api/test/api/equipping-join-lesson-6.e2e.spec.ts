@@ -637,4 +637,29 @@ describe('Joining a later class at Lesson 6 (section 29, decision 0512)', () => 
       }),
     ).resolves.toBeDefined();
   });
+
+  it('refuses enrolling one who joins at Lesson 6 from the first lesson (decision 0524)', async () => {
+    await keptInB(pablo);
+    const registration = await register(pablo, 2099, 3);
+    // Met a week ago, so its first lesson has come and its Lesson 6 has not.
+    const weekAgo = (
+      await sql<{ d: string }>`
+        SELECT ((now() AT TIME ZONE 'Asia/Manila')::date - 7)::text AS d`.execute(db)
+    ).rows[0].d;
+    const classId = await classIn(2099, 3, 'Life Class E', weekAgo);
+    const fromFirst = {
+      registration_ids: [registration],
+      in_class_from: 'FIRST_LESSON',
+      reason: 'Class began before it was encoded',
+    };
+    const refused = await post(admin, `equipping/classes/${classId}/enrollments`, fromFirst).expect(
+      409,
+    );
+    expect(JSON.stringify(refused.body)).toMatch(/joins at Lesson 6/);
+    // Started from Lesson 1 instead, they are in the class from its first lesson.
+    await post(admin, `equipping/classes/${classId}/enrollments`, {
+      ...fromFirst,
+      start_from_lesson_1: [registration],
+    }).expect(201);
+  });
 });

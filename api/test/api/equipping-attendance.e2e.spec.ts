@@ -1224,7 +1224,7 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
       await enrolFromFirst(admin, eli.registration, { reason: '   ' }).expect(422);
     });
 
-    it('refuses a class that has not met, and somebody already in a class this term', async () => {
+    it('refuses a class that has not met, and somebody who was in a class that met', async () => {
       const ahead = new Date(`${today}T00:00:00Z`);
       ahead.setUTCDate(ahead.getUTCDate() + 7);
       const later = (
@@ -1248,22 +1248,70 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
       }).expect(409);
       expect(JSON.stringify(notYet.body)).toMatch(/has not met yet/);
 
-      // In Life Class B, withdrawn, then enrolled here from the first lesson: refused.
+      // In Life Class B, which never met, and withdrawn: that put him in no class that met, so
+      // he is enrolled here from the first lesson (owner, 2026-12-06).
       await post(admin, `equipping/classes/${later}/enrollments`, {
         registration_ids: [eli.registration],
       }).expect(201);
-      const enrollment = (
+      const inB = (
         await db
           .selectFrom('equipping_enrollments')
           .select('id')
           .where('registration_id', '=', eli.registration)
           .executeTakeFirstOrThrow()
       ).id;
-      await post(admin, `equipping/enrollments/${enrollment}/withdraw`, {
+      await post(admin, `equipping/enrollments/${inB}/withdraw`, {
         reason: 'Enrolled in the wrong class',
       }).expect(200);
-      const refused = await enrolFromFirst(admin, eli.registration).expect(409);
-      expect(JSON.stringify(refused.body)).toMatch(/was in a class this term before/);
+      await enrolFromFirst(admin, eli.registration).expect(201);
+
+      // Fidel was in this class while it met, and was withdrawn: refused.
+      const ids = await idsByName();
+      await post(teacher, `equipping/classes/${classId}/lessons/8`, {
+        held_on: nearLesson8(0),
+        came: [ids.get('Ben')],
+      }).expect(200);
+      const fidel = await register('Fidel');
+      await post(admin, `equipping/classes/${classId}/enrollments`, {
+        registration_ids: [fidel.registration],
+      }).expect(201);
+      const inA = (
+        await db
+          .selectFrom('equipping_enrollments')
+          .select('id')
+          .where('registration_id', '=', fidel.registration)
+          .executeTakeFirstOrThrow()
+      ).id;
+      await post(admin, `equipping/enrollments/${inA}/withdraw`, {
+        reason: 'Stopped coming',
+      }).expect(200);
+      const refused = await enrolFromFirst(admin, fidel.registration).expect(409);
+      expect(JSON.stringify(refused.body)).toMatch(/was in a class that met this term before/);
+    });
+
+    it('keeps the first lesson from moving earlier once a student is in the class from it', async () => {
+      const correct = (firstLessonOn: string) =>
+        post(coordinator, `equipping/classes/${classId}/correction`, {
+          day_of_week: 2,
+          time_of_day: '19:00',
+          place: null,
+          first_lesson_on: firstLessonOn,
+        });
+      const shift = (days: number) => {
+        const d = new Date(`${firstLesson}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + days);
+        return d.toISOString().slice(0, 10);
+      };
+      // Earlier is allowed while nobody is in the class from its first lesson.
+      await correct(shift(-7)).expect(200);
+      await correct(firstLesson).expect(200);
+
+      const eli = await register('Eli');
+      await enrolFromFirst(admin, eli.registration).expect(201);
+      const refused = await correct(shift(-7)).expect(409);
+      expect(JSON.stringify(refused.body)).toMatch(/not moved earlier/);
+      // Later stays allowed: they were in the class before it.
+      await correct(shift(7)).expect(200);
     });
   });
 });
