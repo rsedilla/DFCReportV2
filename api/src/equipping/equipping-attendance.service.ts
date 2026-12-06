@@ -243,6 +243,17 @@ export class EquippingAttendanceService {
         'c.first_lesson_on',
         'c.teacher_person_id',
         'g.id as guide_id',
+        // How many students the reader guides in the class, for the card (decision 0523): their
+        // current pairings whose enrollment is still in the class.
+        (eb) =>
+          eb
+            .selectFrom('equipping_guide_students as gs')
+            .innerJoin('equipping_enrollments as e', 'e.id', 'gs.enrollment_id')
+            .select(eb.fn.countAll<string>().as('n'))
+            .whereRef('gs.guide_id', '=', 'g.id')
+            .where('gs.ended_at', 'is', null)
+            .where('e.ended_at', 'is', null)
+            .as('guided'),
       ])
       .where((eb) =>
         eb.or([eb('c.teacher_person_id', '=', actor.personId), eb('g.id', 'is not', null)]),
@@ -253,19 +264,24 @@ export class EquippingAttendanceService {
       .orderBy('c.name')
       .execute();
     return {
-      data: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        level: row.level,
-        day_of_week: row.day_of_week,
-        time_of_day: String(row.time_of_day).slice(0, 5),
-        first_lesson_on: String(row.first_lesson_on),
-        role:
+      data: rows.map((row) => {
+        const role =
           row.teacher_person_id !== null &&
           canonicalId(row.teacher_person_id) === canonicalId(actor.personId)
             ? 'TEACHER'
-            : 'GUIDE',
-      })),
+            : 'GUIDE';
+        return {
+          id: row.id,
+          name: row.name,
+          level: row.level,
+          day_of_week: row.day_of_week,
+          time_of_day: String(row.time_of_day).slice(0, 5),
+          first_lesson_on: String(row.first_lesson_on),
+          role,
+          // Null for a class the reader teaches: the card counts only the students they guide.
+          students_guided: role === 'GUIDE' ? Number(row.guided ?? 0) : null,
+        };
+      }),
     };
   }
 
