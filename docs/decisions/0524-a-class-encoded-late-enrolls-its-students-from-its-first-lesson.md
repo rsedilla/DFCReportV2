@@ -51,14 +51,17 @@ its week has closed, as any lesson is.
   before they came, as decision 0503 says. A student already enrolled is not changed to it:
   nothing here moves an enrollment's start once written.
 
-**3. The first lesson is not moved earlier once a student is in the class from it.** Decision
-0510 lets the Coordinator correct a class's first lesson until a lesson is saved. Corrected to an
-earlier day after the Admin enrolled students from the first lesson, it would leave the day they
-joined after it, which is what this ruling exists to prevent. So that correction is refused while
-the class holds an open enrollment from its first lesson; a correction to a later day stays
-allowed, since they were in the class before it. Such an enrollment is recognised by its start,
-the first moment of a Manila day, which only this option writes, not by the first lesson as it
-stands, so a later correction does not open the way to an earlier one.
+**3. The first lesson is not moved before the day a student joined from it.** Decision 0510
+lets the Coordinator correct a class's first lesson until a lesson is saved. Corrected to a day
+before the Admin's students from the first lesson joined, it would leave the day they joined
+after it, which is what this ruling exists to prevent. So that correction is refused while the
+class holds an open enrollment from its first lesson that began after the new day. A correction
+to a later day stays allowed, since they were in the class before it, and so does going back as
+far as the day they joined, so a later day given by mistake can be undone (owner, 2026-12-06,
+"proceed in your recommendation", after `architecture-guardian` found the refusal as first
+built kept a mistaken later day for good). Such an enrollment is recognised by its start, the
+first moment of a Manila day, which only this option writes, not by the first lesson as it
+stands, so a later correction does not open the way to a day before they joined.
 
 **4. An earlier enrollment counts only where its class met.** Somebody withdrawn from a class
 before it saved any lesson was in no class that met: a wrong class, or this one, entered by

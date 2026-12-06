@@ -209,7 +209,9 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
     // a class's first lesson) and the history trigger refuses changing one, so the fixture lifts
     // the trigger inside one transaction, which restores it whatever happens. The start is in the
     // afternoon, as an enrollment made on a screen is: a start at a day's first moment is what
-    // marks an enrollment from the first lesson (decision 0524, point 3).
+    // marks an enrollment from the first lesson (decision 0524, point 3). The case below that
+    // enrols Eli late still writes a midnight start; it saves lessons, after which no first
+    // lesson is corrected, so the marker decides nothing there.
     await db.transaction().execute(async (trx) => {
       await sql`ALTER TABLE equipping_enrollments DISABLE TRIGGER equipping_enrollments_history_kept`.execute(
         trx,
@@ -1310,13 +1312,15 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
       const eli = await register('Eli');
       await enrolFromFirst(admin, eli.registration).expect(201);
       const refused = await correct(shift(-7)).expect(409);
-      expect(JSON.stringify(refused.body)).toMatch(/not moved earlier/);
+      expect(JSON.stringify(refused.body)).toMatch(/not moved before that day/);
+      expect(JSON.stringify(refused.body)).toContain(firstLesson);
       // Later stays allowed: they were in the class before it.
       await correct(shift(7)).expect(200);
-      // And a later correction does not open the way to an earlier one: Eli is still in the
-      // class from the first moment of the day he joined it.
+      // A later correction does not open the way to a day before Eli joined …
       const again = await correct(shift(-3)).expect(409);
-      expect(JSON.stringify(again.body)).toMatch(/not moved earlier/);
+      expect(JSON.stringify(again.body)).toMatch(/not moved before that day/);
+      // … but going back to the day he joined undoes a later one made by mistake.
+      await correct(firstLesson).expect(200);
     });
   });
 });

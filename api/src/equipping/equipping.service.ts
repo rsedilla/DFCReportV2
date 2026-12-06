@@ -1633,27 +1633,31 @@ export class EquippingService {
         before.place !== after.place ||
         before.first_lesson_on !== after.first_lesson_on;
 
-      // **Not earlier once a student is in the class from its first lesson** (decision 0524,
+      // **Never before the day a student joined from the first lesson** (decision 0524, point 3,
       // owner 2026-12-06): their enrollment starts at that day's first moment and never moves,
-      // so an earlier first lesson would leave it before they joined. Such an enrollment is one
-      // that starts at exactly the first moment of a Manila day, which only this option writes
-      // (any other enrollment starts at the moment it was made). It is not matched against the
-      // first lesson as it stands: a correction to a later day is allowed, and matching the
-      // current date would let a second correction move it earlier past them. The class row is
-      // locked, so none is added meanwhile.
+      // so a first lesson before that day would leave a lesson before they joined. Back as far
+      // as that day is allowed, so a correction to a later day made by mistake can be undone.
+      // Such an enrollment is one that starts at exactly the first moment of a Manila day,
+      // which only this option writes (any other enrollment starts at the moment it was made),
+      // so a correction in between does not hide it. The class row is locked, so none is added
+      // meanwhile.
       if (after.first_lesson_on < before.first_lesson_on) {
         const fromFirst = await trx
           .selectFrom('equipping_enrollments')
-          .select('id')
+          .select(sql<string>`(started_at AT TIME ZONE 'Asia/Manila')::date::text`.as('joined'))
           .where('class_id', '=', classId)
           .where('ended_at', 'is', null)
           .where(
             sql<boolean>`started_at = ((started_at AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila'`,
           )
+          .where(
+            sql<boolean>`(started_at AT TIME ZONE 'Asia/Manila')::date > ${after.first_lesson_on}::date`,
+          )
+          .orderBy('started_at', 'desc')
           .executeTakeFirst();
         if (fromFirst !== undefined) {
           throw new InvariantViolationError(
-            'Students are enrolled in this class from its first lesson, so the first lesson is not moved earlier.',
+            `Students are in this class from its first lesson of ${fromFirst.joined}, so the first lesson is not moved before that day.`,
             { field: 'first_lesson_on' },
           );
         }
