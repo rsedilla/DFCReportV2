@@ -6,7 +6,8 @@ LC101", "go ahead", then "Yes, run it". On 6 December, from screenshots of the E
 today beside the proposal, after a look at how Moodle, PeopleSoft Campus Solutions, Canvas and
 Google Classroom handle a student entered after a class began: "Admin only". Then, on two
 questions `architecture-guardian` raised on the build, both settled by the owner the same day as
-recommended: "Yes, A and A" (points 3 and 4).
+recommended: "Yes, A and A" (points 3 and 4). Point 5, and the day point 3 may go back to,
+were answered the same day on later reviews, each recorded where it lands.
 
 ## What happened
 

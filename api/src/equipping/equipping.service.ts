@@ -2461,7 +2461,7 @@ export class EquippingService {
       }
 
       // **The day they are in the class from** (decision 0524): its first lesson. No lesson is
-      // dated before it, and it is not moved earlier once anyone is enrolled from it
+      // dated before it, and it is never moved before the day anyone enrolled from it joined
       // (`correctClass`). Only for a class whose first lesson has come, never for somebody who was
       // in a class that met while they were in it, and never for one joining at Lesson 6, who
       // keeps lessons 1 to 4 from elsewhere.

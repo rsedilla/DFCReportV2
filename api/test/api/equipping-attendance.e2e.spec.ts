@@ -1292,7 +1292,7 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
       expect(JSON.stringify(refused.body)).toMatch(/was in a class that met this term before/);
     });
 
-    it('keeps the first lesson from moving earlier once a student is in the class from it', async () => {
+    it('keeps the first lesson from moving before the day a student joined from it', async () => {
       const correct = (firstLessonOn: string) =>
         post(coordinator, `equipping/classes/${classId}/correction`, {
           day_of_week: 2,
@@ -1319,8 +1319,18 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
       // A later correction does not open the way to a day before Eli joined …
       const again = await correct(shift(-3)).expect(409);
       expect(JSON.stringify(again.body)).toMatch(/not moved before that day/);
+      // The day just before he joined is refused too …
+      await correct(shift(7)).expect(200);
+      await correct(shift(-1)).expect(409);
       // … but going back to the day he joined undoes a later one made by mistake.
       await correct(firstLesson).expect(200);
+
+      // With two joined on different days, the later day is the floor, and the refusal names it.
+      await correct(shift(7)).expect(200);
+      const fay = await register('Fay');
+      await enrolFromFirst(admin, fay.registration).expect(201);
+      const floor = await correct(firstLesson).expect(409);
+      expect(JSON.stringify(floor.body)).toContain(`first lesson of ${shift(7)}`);
     });
   });
 });
