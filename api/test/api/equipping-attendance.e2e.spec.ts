@@ -1094,9 +1094,15 @@ describe('Class attendance (section 29, decisions 0501 and 0503)', () => {
     // A Registrar holds no `equipping.class`.
     await get(registrar, `equipping/classes/${classId}/attendance`).expect(403);
     const guideClasses = (await get(guide, 'equipping/my-classes').expect(200)).body as {
-      data: { role: string }[];
+      data: { role: string; students_guided: number | null }[];
     };
     expect(guideClasses.data.map((c) => c.role)).toEqual(['GUIDE']);
+    // The card counts the students the Guide guides (decision 0523); a Teacher's carries none.
+    expect(guideClasses.data[0].students_guided).toBe(3);
+    const teacherClasses = (await get(teacher, 'equipping/my-classes').expect(200)).body as {
+      data: { role: string; students_guided: number | null }[];
+    };
+    expect(teacherClasses.data.map((c) => c.students_guided)).toEqual([null]);
   });
 
   it('keeps every record: nothing is deleted, and a corrected mark cannot be rewritten', async () => {

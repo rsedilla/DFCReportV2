@@ -49,7 +49,11 @@ export default function TeachPage() {
         <div className="flex flex-col gap-6">
           <ViewSwitch<Level> label="Level" options={LEVELS} value={level} onChange={setLevel} className="mt-0 lg:self-start" />
           <ClassGroup title="Classes you teach" note="You record each lesson and its make-ups." classes={teaching} />
-          <ClassGroup title="Classes you guide" note="You see your own students. You record nothing." classes={guiding} />
+          <ClassGroup
+            title="Classes you guide"
+            note="Tap a class to see the lessons of the students you guide. You record nothing."
+            classes={guiding}
+          />
           <PeopleGroup level={name} people={atLevel} nothingElse={classes.length === 0} />
         </div>
       )}
@@ -72,11 +76,22 @@ function ClassGroup({ title, note, classes }: { title: string; note: string; cla
           <li key={each.id}>
             <Link
               href={`/equipping/teach/${each.id}`}
-              className="border-line bg-surface hover:bg-raised flex min-h-13 flex-col rounded-xl border px-4 py-3"
+              className="border-line bg-surface hover:bg-raised flex min-h-13 items-center gap-3 rounded-xl border px-4 py-3"
             >
-              <span className="font-semibold">{each.name}</span>
-              <span className="text-muted text-sm">
-                {DAY_NAMES[each.day_of_week - 1]} {timeLabel(each.time_of_day)}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold">{each.name}</span>
+                <span className="text-muted text-sm">
+                  {DAY_NAMES[each.day_of_week - 1]} {timeLabel(each.time_of_day)}
+                </span>
+                {/* A Guide's card says what is behind it (decision 0523), as a class card does. */}
+                {each.role === 'GUIDE' && each.students_guided !== null ? (
+                  <span className="text-accent mt-1 text-sm font-semibold">
+                    {each.students_guided} {each.students_guided === 1 ? 'student' : 'students'} you guide · See their lessons
+                  </span>
+                ) : null}
+              </span>
+              <span aria-hidden="true" className="text-muted text-2xl leading-none">
+                ›
               </span>
             </Link>
           </li>

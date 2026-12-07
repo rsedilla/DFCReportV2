@@ -7,6 +7,7 @@ import { EquippingFrame, LevelPicker, TermPicker, TextBox, Tick } from '@/compon
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
+import { SavedNote } from '@/components/ui/saved-note';
 import { CONTROL_BAR, FRAME } from '@/components/ui/frame';
 import { SelectField } from '@/components/ui/select-field';
 import { timeLabel } from '@/lib/cells';
@@ -136,6 +137,8 @@ function ClassView({
   const mayBackdate = holdsWholeChurch(me.data, 'records.backdate_effective_date');
   const [fromFirst, setFromFirst] = useState(false);
   const [reason, setReason] = useState('');
+  // What the last move or withdrawal did, said over the class's list (decision 0525).
+  const [changed, setChanged] = useState<string | null>(null);
 
   const save = useMutation({
     mutationFn: (names: string[]) => {
@@ -203,11 +206,10 @@ function ClassView({
           · {detail.data.ready.length} registered for {LEVEL_LABELS[cls.level]}, in no class yet
         </span>
       </h2>
-      {justEnrolled.length > 0 ? (
-        <p role="status" className="border-accent text-ink bg-surface mt-2 rounded-xl border px-4 py-3 text-sm font-semibold">
-          Enrolled in {cls.name}: {justEnrolled.join(', ')}.
-        </p>
-      ) : null}
+      <SavedNote
+        text={justEnrolled.length > 0 ? `Enrolled in ${cls.name}: ${justEnrolled.join(', ')}.` : null}
+        boxed
+      />
       {detail.data.ready.length === 0 ? (
         <p className="text-muted mt-2 text-sm">Nobody registered is waiting for a class.</p>
       ) : (
@@ -264,7 +266,7 @@ function ClassView({
                     )
                   }
                 >
-                  Enroll {ticked.size} in {cls.name}
+                  {save.isPending ? 'Enrolling…' : `Enroll ${ticked.size} in ${cls.name}`}
                 </Button>
                 <p className="text-muted text-sm">
                   {ticked.size} of the {enrollable.length} who can be enrolled {ticked.size === 1 ? 'is' : 'are'}{' '}
@@ -296,6 +298,7 @@ function ClassView({
       <h2 className="mt-8 text-lg font-semibold">
         In this class <span className="text-muted text-sm font-normal">· {detail.data.enrolled.length} enrolled</span>
       </h2>
+      <SavedNote text={changed} boxed />
       {detail.data.enrolled.length === 0 ? (
         <p className="text-muted mt-2 text-sm">Nobody yet.</p>
       ) : (
@@ -331,8 +334,9 @@ function ClassView({
         enrolled={moving}
         classes={classes.filter((each) => each.id !== classId)}
         onClose={() => setMoving(null)}
+        onDone={setChanged}
       />
-      <WithdrawDialog enrolled={withdrawing} onClose={() => setWithdrawing(null)} />
+      <WithdrawDialog enrolled={withdrawing} onClose={() => setWithdrawing(null)} onDone={setChanged} />
     </>
   );
 }
@@ -341,10 +345,12 @@ function MoveDialog({
   enrolled,
   classes,
   onClose,
+  onDone,
 }: {
   enrolled: ClassDetail['enrolled'][number] | null;
   classes: EquippingClass[];
   onClose: () => void;
+  onDone: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const descriptionId = useId();
@@ -358,6 +364,8 @@ function MoveDialog({
         idempotencyKeyFor('equipping-move', writeKey, enrolled!.enrollment_id, to),
       ),
     onSuccess: async () => {
+      const name = classes.find((each) => each.id === to)?.name ?? 'the other class';
+      onDone(`Moved ${enrolled ? listName(enrolled.person) : 'them'} to ${name}.`);
       renewWriteKey();
       setTo('');
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
@@ -397,7 +405,7 @@ function MoveDialog({
         <FailureNotice failure={move.isError ? describeFailure(move.error) : null} />
         <DialogActions>
           <Button type="submit" disabled={move.isPending}>
-            Move
+            {move.isPending ? 'Moving…' : 'Move'}
           </Button>
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
@@ -411,9 +419,11 @@ function MoveDialog({
 function WithdrawDialog({
   enrolled,
   onClose,
+  onDone,
 }: {
   enrolled: ClassDetail['enrolled'][number] | null;
   onClose: () => void;
+  onDone: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const descriptionId = useId();
@@ -427,6 +437,7 @@ function WithdrawDialog({
         idempotencyKeyFor('equipping-withdraw', writeKey, enrolled!.enrollment_id, reason.trim()),
       ),
     onSuccess: async () => {
+      onDone(`Withdrew ${enrolled ? listName(enrolled.person) : 'them'}. They are back in Ready to enroll.`);
       renewWriteKey();
       setReason('');
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
@@ -464,7 +475,7 @@ function WithdrawDialog({
         <FailureNotice failure={withdraw.isError ? describeFailure(withdraw.error) : null} />
         <DialogActions>
           <Button type="submit" disabled={withdraw.isPending}>
-            Withdraw {enrolled?.person.full_name ?? ''}
+            {withdraw.isPending ? 'Withdrawing…' : `Withdraw ${enrolled?.person.full_name ?? ''}`}
           </Button>
           <Button type="button" variant="secondary" onClick={onClose} data-autofocus>
             Keep them

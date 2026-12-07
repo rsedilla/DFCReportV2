@@ -497,6 +497,7 @@ export async function mockMyClasses(page: Page): Promise<void> {
             time_of_day: '19:00',
             first_lesson_on: '2026-11-03',
             role: 'TEACHER',
+            students_guided: null,
           },
           {
             id: '3f1b7c6e-0000-4000-8000-00000000e002',
@@ -506,6 +507,7 @@ export async function mockMyClasses(page: Page): Promise<void> {
             time_of_day: '15:00',
             first_lesson_on: '2026-11-07',
             role: 'GUIDE',
+            students_guided: 15,
           },
         ],
       }),

@@ -207,14 +207,14 @@ function Enrolling({
                 save.mutate();
               }}
             >
-              Enroll {chosen.length} in the {label} Encounter
+              {save.isPending ? 'Enrolling…' : `Enroll ${chosen.length} in the ${label} Encounter`}
             </Button>
           </div>
         </div>
       ) : null}
       {justEnrolled !== null ? (
         <p className="text-sm font-semibold" role="status">
-          {justEnrolled} enrolled in the {label} Encounter.
+          ✓ {justEnrolled} enrolled in the {label} Encounter.
         </p>
       ) : null}
       {needs.length > 0 ? (
@@ -350,6 +350,14 @@ function Lessons({ signs }: { signs: EncounterSign[] }) {
   );
 }
 
+/** "9:31 pm", Manila time, as the church reads a clock. */
+function savedTime(at: Date): string {
+  return at
+    .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' })
+    .replace('AM', 'am')
+    .replace('PM', 'pm');
+}
+
 /** From the weekend's first day: tick who came; anyone not ticked is saved as not attended. */
 function WhoCame({
   seasonId,
@@ -367,12 +375,16 @@ function WhoCame({
     () => new Set(enrolled.filter((e) => e.came === true).map((e) => e.encounter_enrollment_id)),
   );
   const [writeKey, renewWriteKey] = useWriteKey();
+  // What the last save on this page wrote, shown beside the button until a tick changes
+  // (decision 0523), so the Registrar sees the save landed and which ticks it holds.
+  const [saved, setSaved] = useState<{ at: Date; came: number; didNot: number } | null>(null);
   const save = useMutation({
     mutationFn: () => {
       const body = { season_id: seasonId, network, came: [...came].sort() };
       return saveEncounterAttendance(body, idempotencyKeyFor('equipping-encounter-came', writeKey, body));
     },
     onSuccess: async () => {
+      setSaved({ at: new Date(), came: came.size, didNot: enrolled.length - came.size });
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -387,7 +399,6 @@ function WhoCame({
       </h3>
       <p className="text-muted text-sm">
         Tick who came. Anyone not ticked is saved as not attended, and goes to a later Encounter.
-        {recorded ? ' Saved; change it and save again to correct it.' : ''}
       </p>
       {enrolled.length === 0 ? (
         <p className="text-muted mt-3 text-sm">Nobody was enrolled in this weekend.</p>
@@ -409,6 +420,7 @@ function WhoCame({
                         next.delete(e.encounter_enrollment_id);
                       }
                       setCame(next);
+                      setSaved(null);
                     }}
                   />
                   <span>
@@ -424,9 +436,20 @@ function WhoCame({
             {didNot.length > 0 ? `: ${didNot.map((e) => e.person.full_name ?? 'Somebody').join(', ')}` : ''}
           </p>
           <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
-          <Button type="button" className="mt-3 w-auto" disabled={save.isPending} onClick={() => save.mutate()}>
-            Save who came
-          </Button>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="button" className="w-auto" disabled={save.isPending} onClick={() => save.mutate()}>
+              {save.isPending ? 'Saving…' : 'Save who came'}
+            </Button>
+            <span aria-live="polite" className="text-sm">
+              {saved !== null ? (
+                <span className="text-accent font-semibold">
+                  ✓ Saved at {savedTime(saved.at)}: {saved.came} came, {saved.didNot} did not
+                </span>
+              ) : recorded && !save.isPending ? (
+                <span className="text-muted">Saved before. Change the ticks and save again to correct it.</span>
+              ) : null}
+            </span>
+          </div>
         </>
       )}
     </section>
