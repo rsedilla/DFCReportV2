@@ -229,7 +229,8 @@ describe.each([
       }).expect(201);
       await post(admin, `equipping/classes/${classId}/guides`, { person_id: pedro.id }).expect(201);
       // Enrolled before the first lesson, as a class's students are (the attendance suite's
-      // fixture does the same, for the same reason: no route backdates an enrollment).
+      // fixture does the same, for the same reason: no route sets an enrollment's start to a day
+      // of its choosing, decision 0524 reaching only a class's first lesson).
       await db.transaction().execute(async (trx) => {
         await sql`ALTER TABLE equipping_enrollments DISABLE TRIGGER equipping_enrollments_history_kept`.execute(
           trx,

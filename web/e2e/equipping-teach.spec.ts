@@ -50,8 +50,12 @@ test('on the recording screens Equipping is an item, and the classes are grouped
     `/equipping/teach/${ATTENDANCE_IDS.classId}`,
   );
   const guide = page.getByRole('region', { name: 'Classes you guide' });
-  await expect(guide).toContainText('You see your own students. You record nothing.');
-  await expect(guide.getByRole('link', { name: /Life Class C/ })).toBeVisible();
+  await expect(guide).toContainText('Tap a class to see the lessons of the students you guide. You record nothing.');
+  // The card says what is behind it (decision 0523); a class taught carries no count.
+  await expect(guide.getByRole('link', { name: /Life Class C/ })).toContainText(
+    '15 students you guide · See their lessons',
+  );
+  await expect(teach).not.toContainText('you guide');
 });
 
 test('a leader who teaches nothing reads their people in the school, their 12 first (decision 0504)', async ({ page }) => {
@@ -148,11 +152,21 @@ test('a lesson opens on the one still to record, names who will be saved absent,
   await expect(page.getByRole('status').filter({ hasText: 'came' })).toHaveText(
     '1 came · 1 absent: Imelda Tolentino (Cell leader none)',
   );
+  // Held a moment, so the click is seen to have been taken (decision 0525).
+  await page.route('**/lessons/3', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
   await page.getByRole('button', { name: 'Save lesson 3' }).click();
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].url).toMatch(/\/lessons\/3$/);
   // The expected date, a week after lesson 2, and no version for a lesson never saved.
   expect(sent[0].body).toEqual({ held_on: '2026-11-17', came: [ATTENDANCE_IDS.efren] });
+  // Then a line that stays, with the time the save landed.
+  await expect(page.getByRole('status').filter({ hasText: '✓' })).toHaveText(
+    /^✓ Saved lesson 3 at \d{1,2}:\d{2} (am|pm)\.$/,
+  );
 });
 
 test('the Teacher may give another day the class met (decision 0503, point 1)', async ({ page }) => {
@@ -217,6 +231,9 @@ test('a make-up is recorded from Make-ups still owed, and the register says M', 
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].url).toMatch(/\/make-ups$/);
   expect(sent[0].body).toEqual({ enrollment_id: ATTENDANCE_IDS.efren, lesson: 2, made_up_on: '2026-11-14' });
+  await expect(owed.getByRole('status')).toHaveText(
+    '✓ Recorded the make-up of L2 for Quiambao, Efren. It is M on the register.',
+  );
 
   // Imelda made lesson 2 up: M, said in words for a screen reader, and 2 of 2 kept.
   const register = page.getByRole('table', { name: 'Attendance so far, lesson by lesson' });

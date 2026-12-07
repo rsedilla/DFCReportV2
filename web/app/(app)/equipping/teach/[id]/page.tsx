@@ -10,6 +10,7 @@ import { TeachFrame } from '@/components/teach-frame';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
+import { SavedNote, savedTime } from '@/components/ui/saved-note';
 import { Field } from '@/components/ui/field';
 import { HeaderCell, Table, rowClasses } from '@/components/ui/table';
 import { timeLabel } from '@/lib/cells';
@@ -274,6 +275,8 @@ function LessonForm({ data, lesson }: { data: ClassAttendance; lesson: ClassLess
   );
   const [reason, setReason] = useState('');
   const [writeKey, renewWriteKey] = useWriteKey();
+  // When the lesson was last saved, said beside Save until the next save (decision 0525).
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   const closed = !lesson.open;
   const save = useMutation({
     mutationFn: () => {
@@ -298,6 +301,7 @@ function LessonForm({ data, lesson }: { data: ClassAttendance; lesson: ClassLess
       );
     },
     onSuccess: async () => {
+      setSavedAt(savedTime());
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -589,6 +593,7 @@ function LessonForm({ data, lesson }: { data: ClassAttendance; lesson: ClassLess
           />
         </div>
       ) : null}
+      <SavedNote text={savedAt === null ? null : `Saved lesson ${lesson.lesson} at ${savedAt}.`} className="mt-4" />
       <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
       {/* On a phone Save stays in reach above the tab bar while the list scrolls; on a laptop it
           sits under the list. */}
@@ -597,7 +602,7 @@ function LessonForm({ data, lesson }: { data: ClassAttendance; lesson: ClassLess
           {cameCount} came · {absent.length} absent
         </span>
         <Button type="submit" className="w-auto" disabled={!canSave}>
-          Save lesson {lesson.lesson}
+          {save.isPending ? 'Saving…' : `Save lesson ${lesson.lesson}`}
         </Button>
       </div>
     </form>
@@ -744,7 +749,9 @@ function solItemsWords(mark: AttendanceStudent['marks'][number]): string {
  */
 function Owed({ data }: { data: ClassAttendance }) {
   const [making, setMaking] = useState<ClassAttendance['owed'][number] | null>(null);
-  if (data.owed.length === 0) {
+  // The make-up just recorded, said here even when it was the last one owed (decision 0525).
+  const [recorded, setRecorded] = useState<string | null>(null);
+  if (data.owed.length === 0 && recorded === null) {
     return null;
   }
   return (
@@ -756,6 +763,7 @@ function Owed({ data }: { data: ClassAttendance }) {
         After playing Bishop Oriel&rsquo;s recorded teaching for that lesson, record it here. It becomes M on the
         register.
       </p>
+      <SavedNote text={recorded} className="mt-2" />
       <ul className="mt-3 flex flex-col">
         {data.owed.map((each) => (
           <li
@@ -789,6 +797,7 @@ function Owed({ data }: { data: ClassAttendance }) {
         sol={data.class.level !== 'LIFE_CLASS'}
         owed={making}
         onClose={() => setMaking(null)}
+        onDone={setRecorded}
       />
     </section>
   );
@@ -803,11 +812,13 @@ function MakeUpDialog({
   sol,
   owed,
   onClose,
+  onDone,
 }: {
   classId: string;
   sol: boolean;
   owed: ClassAttendance['owed'][number] | null;
   onClose: () => void;
+  onDone: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [madeUpOn, setMadeUpOn] = useState(manilaToday());
@@ -826,6 +837,7 @@ function MakeUpDialog({
       return recordMakeUp(classId, body, idempotencyKeyFor('equipping-make-up', writeKey, { classId, ...body }));
     },
     onSuccess: async () => {
+      onDone(`Recorded the make-up of L${owed?.lesson ?? ''} for ${(owed && listName(owed.person)) ?? 'the student'}. It is M on the register.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       onClose();
@@ -873,7 +885,7 @@ function MakeUpDialog({
       <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
       <DialogActions>
         <Button type="button" disabled={save.isPending || madeUpOn === ''} onClick={() => save.mutate()}>
-          Record make-up
+          {save.isPending ? 'Recording…' : 'Record make-up'}
         </Button>
         <Button type="button" variant="secondary" onClick={onClose}>
           Cancel

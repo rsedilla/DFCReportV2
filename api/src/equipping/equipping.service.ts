@@ -5,6 +5,7 @@ import { AttendanceStandingService } from '../attendance/attendance-standing.ser
 import { AuditService } from '../audit/audit.service';
 import { EquippingAttendanceService } from './equipping-attendance.service';
 import { AuthorizationService, type Actor } from '../auth/authorization/authorization.service';
+import { Capability } from '../auth/authorization/capabilities';
 import { CellsReadService } from '../cells/cells.read.service';
 import { slotsClash } from '../cells/schedule-clash';
 import {
@@ -1632,6 +1633,36 @@ export class EquippingService {
         before.place !== after.place ||
         before.first_lesson_on !== after.first_lesson_on;
 
+      // **Never before the day a student joined from the first lesson** (decision 0524, point 3,
+      // owner 2026-12-06): their enrollment starts at that day's first moment and never moves,
+      // so a first lesson before that day would leave a lesson before they joined. Back as far
+      // as that day is allowed, so a correction to a later day made by mistake can be undone.
+      // Such an enrollment is one that starts at exactly the first moment of a Manila day,
+      // which only this option writes (any other enrollment starts at the moment it was made),
+      // so a correction in between does not hide it. The class row is locked, so none is added
+      // meanwhile.
+      if (after.first_lesson_on < before.first_lesson_on) {
+        const fromFirst = await trx
+          .selectFrom('equipping_enrollments')
+          .select(sql<string>`(started_at AT TIME ZONE 'Asia/Manila')::date::text`.as('joined'))
+          .where('class_id', '=', classId)
+          .where('ended_at', 'is', null)
+          .where(
+            sql<boolean>`started_at = ((started_at AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila'`,
+          )
+          .where(
+            sql<boolean>`(started_at AT TIME ZONE 'Asia/Manila')::date > ${after.first_lesson_on}::date`,
+          )
+          .orderBy('started_at', 'desc')
+          .executeTakeFirst();
+        if (fromFirst !== undefined) {
+          throw new InvariantViolationError(
+            `Students are in this class from its first lesson of ${fromFirst.joined}, so the first lesson is not moved before that day.`,
+            { field: 'first_lesson_on' },
+          );
+        }
+      }
+
       if (changed) {
         // The record first: the database refuses the change without it (migration 0057).
         await trx
@@ -2320,7 +2351,26 @@ export class EquippingService {
     registrationIds: readonly string[],
     claim: CurrentClaim,
     startFromLesson1: readonly string[] = [],
+    from: { fromFirstLesson: boolean; reason?: string } = { fromFirstLesson: false },
   ): Promise<Record<string, unknown>> {
+    // **In the class from its first lesson** (decision 0524): backdating, so the Admin's alone
+    // (section 7, `records.backdate_effective_date` at Whole Church) and always with a reason.
+    // Asked before the transaction: it is a fact about the actor's grants.
+    if (from.fromFirstLesson) {
+      await this.authorization.authorize(actor, Capability.RecordsBackdateEffectiveDate, {
+        kind: 'church',
+      });
+      if (from.reason === undefined) {
+        throw new ValidationFailedError('Say why they are in the class from its first lesson.', {
+          field: 'reason',
+        });
+      }
+    } else if (from.reason !== undefined) {
+      throw new ValidationFailedError(
+        'A reason is given only for enrolling them from the class’s first lesson.',
+        { field: 'reason' },
+      );
+    }
     return this.write(async (trx) => {
       const cls = await this.classWithin(trx, classId);
       const regs = await trx
@@ -2410,6 +2460,57 @@ export class EquippingService {
         }
       }
 
+      // **The day they are in the class from** (decision 0524): its first lesson. No lesson is
+      // dated before it, and it is never moved before the day anyone enrolled from it joined
+      // (`correctClass`). Only for a class whose first lesson has come, never for somebody who was
+      // in a class that met while they were in it, and never for one joining at Lesson 6, who
+      // keeps lessons 1 to 4 from elsewhere.
+      let inClassFrom: string | null = null;
+      if (from.fromFirstLesson) {
+        inClassFrom = String(
+          (
+            await trx
+              .selectFrom('equipping_classes')
+              .select('first_lesson_on')
+              .where('id', '=', classId)
+              .executeTakeFirstOrThrow()
+          ).first_lesson_on,
+        );
+        if (inClassFrom >= manilaDayOf(await databaseNow(trx))) {
+          throw new InvariantViolationError(`${cls.name} has not met yet, so they join it today.`, {
+            field: 'in_class_from',
+          });
+        }
+        // An earlier enrollment counts only where its class saved a lesson held on or before the
+        // day it ended (owner, 2026-12-06): one ended before its class ever met put them in no
+        // class that met, whether it was another class or this one.
+        const before = await trx
+          .selectFrom('equipping_enrollments as e')
+          .innerJoin('equipping_lessons as l', 'l.class_id', 'e.class_id')
+          .select('e.registration_id')
+          .distinct()
+          .where('e.registration_id', 'in', [...registrationIds])
+          .where('e.ended_at', 'is not', null)
+          .whereRef('l.held_on', '<=', sql<string>`(e.ended_at AT TIME ZONE 'Asia/Manila')::date`)
+          .execute();
+        for (const row of before) {
+          refusals.push({
+            registration_id: row.registration_id,
+            reason:
+              'was in a class that met this term before, so was not in this one from its first lesson',
+          });
+        }
+        for (const reg of regs) {
+          if (carriedOf.has(reg.id)) {
+            refusals.push({
+              registration_id: reg.id,
+              reason:
+                'joins at Lesson 6, keeping lessons 1 to 4 from an earlier class; start them from Lesson 1 to enroll them from the first lesson',
+            });
+          }
+        }
+      }
+
       if (refusals.length > 0) {
         throw new InvariantViolationError(
           'Some of them cannot be enrolled in this class. Nobody was enrolled.',
@@ -2425,6 +2526,12 @@ export class EquippingService {
             class_id: classId,
             started_by: actor.accountId,
             carried_from_enrollment_id: carriedOf.get(reg.id) ?? null,
+            // The first moment of that Manila day, so its own lesson is not before they joined.
+            ...(inClassFrom === null
+              ? {}
+              : {
+                  started_at: sql<Date>`(${inClassFrom}::date)::timestamp AT TIME ZONE 'Asia/Manila'`,
+                }),
           })),
         )
         .returning(['id', 'registration_id', 'carried_from_enrollment_id'])
@@ -2449,12 +2556,14 @@ export class EquippingService {
             carried_from_enrollment_id: carriedOf.get(reg.id) ?? null,
             started_from_lesson_1:
               sources.has(canonicalId(reg.person_id)) && startOver.has(canonicalId(reg.id)),
+            ...(inClassFrom === null ? {} : { in_class_from: inClassFrom, reason: from.reason }),
           },
         });
       }
 
       const response = {
         class_id: classId,
+        in_class_from: inClassFrom,
         enrolled: inserted.map((row) => ({
           enrollment_id: row.id,
           registration_id: row.registration_id,

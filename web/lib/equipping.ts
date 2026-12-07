@@ -470,6 +470,7 @@ export async function enroll(
   registrationIds: string[],
   idempotencyKey: string,
   startFromLesson1: string[] = [],
+  fromFirstLessonReason: string | null = null,
 ): Promise<unknown> {
   return authenticatedRequest(`/api/v1/equipping/classes/${encodeURIComponent(classId)}/enrollments`, {
     method: 'POST',
@@ -477,6 +478,10 @@ export async function enroll(
       registration_ids: registrationIds,
       // Those who could join at Lesson 6 and are started from Lesson 1 instead (decision 0512).
       ...(startFromLesson1.length > 0 ? { start_from_lesson_1: startFromLesson1 } : {}),
+      // In the class from its first lesson, the Admin's alone, with a reason (decision 0524).
+      ...(fromFirstLessonReason !== null
+        ? { in_class_from: 'FIRST_LESSON', reason: fromFirstLessonReason }
+        : {}),
     },
     idempotencyKey,
   });
@@ -547,6 +552,8 @@ export interface MyClass {
   time_of_day: string;
   first_lesson_on: string;
   role: 'TEACHER' | 'GUIDE';
+  /** How many students the reader guides in the class; null where they teach it (decision 0523). */
+  students_guided: number | null;
 }
 
 export async function listMyClasses(signal?: AbortSignal): Promise<{ data: MyClass[] }> {

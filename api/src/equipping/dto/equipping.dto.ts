@@ -240,6 +240,23 @@ export class EnrollDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   start_from_lesson_1?: string[];
+
+  /**
+   * In the class from its first lesson rather than from today (decision 0524): a class encoded
+   * after it began. The Admin's alone, and it needs `reason`. Left out, they join today.
+   */
+  @IsOptional()
+  @IsIn(['FIRST_LESSON'])
+  in_class_from?: 'FIRST_LESSON';
+
+  /** Why they are in the class from its first lesson; given with `in_class_from` alone. */
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsStorableText()
+  @MinLength(1)
+  @MaxLength(500)
+  reason?: string;
 }
 
 /** Moving an enrollment to another class of its level and term (point 11). */
