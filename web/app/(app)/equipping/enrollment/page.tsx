@@ -30,6 +30,7 @@ import {
   listName,
 } from '@/lib/equipping';
 import { getMe, holdsWholeChurch } from '@/lib/me';
+import { todayInManila } from '@/lib/reporting-month';
 import { describeFailure } from '@/lib/messages';
 import { shortDate } from '@/lib/lifecycle';
 import { idempotencyKeyFor, useWriteKey } from '@/lib/idempotency';
@@ -131,6 +132,11 @@ function ClassView({
   const [withdrawing, setWithdrawing] = useState<ClassDetail['enrolled'][number] | null>(null);
   // Who the last Enroll placed, said back once it has saved (owner, 2026-11-18).
   const [justEnrolled, setJustEnrolled] = useState<string[]>([]);
+  // In the class from its first lesson, for a class encoded after it began (decision 0524).
+  const me = useQuery({ queryKey: ['me'], queryFn: ({ signal }) => getMe(signal) });
+  const mayBackdate = holdsWholeChurch(me.data, 'records.backdate_effective_date');
+  const [fromFirst, setFromFirst] = useState(false);
+  const [reason, setReason] = useState('');
   // What the last move or withdrawal did, said over the class's list (decision 0525).
   const [changed, setChanged] = useState<string | null>(null);
 
@@ -138,14 +144,21 @@ function ClassView({
     mutationFn: (names: string[]) => {
       const ids = [...ticked].sort();
       const over = ids.filter((id) => startOver.has(id));
-      return enroll(classId, ids, idempotencyKeyFor('equipping-enroll', writeKey, classId, ids, over), over).then(
-        () => names,
-      );
+      const why = fromFirst ? reason.trim() : null;
+      return enroll(
+        classId,
+        ids,
+        idempotencyKeyFor('equipping-enroll', writeKey, classId, ids, over, why ?? ''),
+        over,
+        why,
+      ).then(() => names);
     },
     onSuccess: async (names) => {
       setJustEnrolled(names);
       setTicked(new Set());
       setStartOver(new Set());
+      setFromFirst(false);
+      setReason('');
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -233,11 +246,20 @@ function ClassView({
                   setStartOver(next);
                 }}
               />
+              {/* Only the Admin, and only for a class that has met (decision 0524). */}
+              {mayBackdate && cls.first_lesson_on < todayInManila() ? (
+                <InClassFrom
+                  fromFirst={fromFirst}
+                  onFromFirst={setFromFirst}
+                  reason={reason}
+                  onReason={setReason}
+                />
+              ) : null}
               <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Button
                   type="button"
-                  disabled={ticked.size === 0 || save.isPending}
+                  disabled={ticked.size === 0 || save.isPending || (fromFirst && reason.trim() === '')}
                   onClick={() =>
                     save.mutate(
                       enrollable.filter((row) => ticked.has(row.registration_id)).map((row) => row.person.full_name ?? 'someone'),
@@ -612,5 +634,57 @@ function JoinsAtLesson6({
         </Tick>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * In the class from (decision 0524): today, or its first lesson for a class encoded after it
+ * began, when the Teacher's ticks for earlier lessons count as came. The Admin's alone, with a
+ * reason, and the default is today.
+ */
+function InClassFrom({
+  fromFirst,
+  onFromFirst,
+  reason,
+  onReason,
+}: {
+  fromFirst: boolean;
+  onFromFirst: (fromFirst: boolean) => void;
+  reason: string;
+  onReason: (reason: string) => void;
+}) {
+  const name = useId();
+  const choice = (first: boolean, title: string, line: string) => (
+    <label className="flex cursor-pointer items-start gap-3 py-1.5 text-sm">
+      <input
+        type="radio"
+        name={name}
+        className="accent-accent mt-0.5 size-6 shrink-0"
+        checked={fromFirst === first}
+        onChange={() => onFromFirst(first)}
+      />
+      <span>
+        <span className="font-semibold">{title}</span>
+        <span className="text-muted block">{line}</span>
+      </span>
+    </label>
+  );
+  return (
+    <fieldset className="border-line mt-4 rounded-xl border px-4 py-3">
+      <legend className="px-1 text-sm font-semibold">
+        In the class from <span className="text-muted font-normal">(Admin only)</span>
+      </legend>
+      {choice(false, 'Today', 'They are joining now. A lesson already held is theirs to make up.')}
+      {choice(
+        true,
+        'Its first lesson',
+        'They have been in the class from the start and are only now being entered in DREAMS. The Teacher’s ticks for earlier lessons count as came.',
+      )}
+      {fromFirst ? (
+        <div className="mt-2 max-w-xl">
+          <TextBox label="Reason" value={reason} onChange={onReason} required />
+        </div>
+      ) : null}
+    </fieldset>
   );
 }
