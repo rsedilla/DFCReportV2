@@ -2646,6 +2646,13 @@ const TARGET_SWEEP = [
  * prevent one list over.
  */
 const TARGET_EXEMPT: { name: string; why: string }[] = [
+  {
+    name: 'equipping enrollment, in the class from',
+    why:
+      'The measured "equipping enrollment" with its Admin-only "In the class from" box open ' +
+      '(decision 0524): two labelled radios, as on "add a person", and a Reason Field, the ' +
+      'primitives measured there and on every screen.',
+  },
   ...['equipping classes, editing a class', "equipping classes, a class's students"].map((name) => ({
     name,
     why:
