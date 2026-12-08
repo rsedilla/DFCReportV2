@@ -148,7 +148,7 @@ test('a People search that has not answered shows grey rows', async ({ page }) =
   await page.goto('/people');
   const release = await gate(page, '**/api/v1/people?*');
 
-  await page.getByLabel(/search by name/i).fill('Rosa');
+  await page.getByLabel('Find someone to edit, by name or Member ID').fill('Rosa');
   await page.keyboard.press('Enter');
 
   const rows = page.locator('main [data-loading-row]');

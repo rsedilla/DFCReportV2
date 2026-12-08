@@ -307,7 +307,7 @@ const SCANS = [
       await mockPeople(page);
     },
     async arrange(page: import('@playwright/test').Page) {
-      await page.getByLabel('Search by name').fill('an');
+      await page.getByLabel('Find someone to edit, by name or Member ID').fill('an');
       await page.getByRole('button', { name: 'Search' }).click();
       // The table from `sm` up and a list below it, so each name is in the page twice.
       await expect(
@@ -1563,6 +1563,45 @@ const SCANS = [
       await expect(page.getByRole('heading', { name: /^Ready to enroll/ })).toBeVisible();
     },
   },
+  {
+    // The Admin's In the class from, its first lesson chosen and the reason asked (decision 0524).
+    name: 'equipping enrollment, in the class from',
+    route: '/equipping/enrollment',
+    async before(page: import('@playwright/test').Page) {
+      await mockSignedIn(page);
+      await mockRegistrar(page);
+      const grant = (capability: string) => ({
+        capability,
+        scope_type: 'WHOLE_CHURCH',
+        scope_network: null,
+        read_only: false,
+        source: 'ROLE',
+      });
+      await page.route('**/api/v1/auth/me', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            account_id: '4f8c1d6a-0f1e-4b2a-9c3d-5e6f7a8b9c0e',
+            person_id: '9a1b2c3d-4e5f-4061-8273-8495a6b7c8da',
+            email: 'admin@example.invalid',
+            first_name: 'Amparo',
+            roles: ['ADMIN'],
+            screens: 'EQUIPPING',
+            people_i_oversee: false,
+            privacy_notice: { version: '2026-11-16', acknowledged_at: '2026-11-16T01:00:00.000Z' },
+            capabilities: [grant('equipping.manage'), grant('records.backdate_effective_date')],
+          }),
+        }),
+      );
+      await mockEquipping(page);
+    },
+    async arrange(page: import('@playwright/test').Page) {
+      const box = page.getByRole('group', { name: /In the class from/ });
+      await box.getByRole('radio', { name: /^Its first lesson/ }).check();
+      await expect(box.getByLabel('Reason')).toBeVisible();
+    },
+  },
   // Final grades (decision 0508): the Registrar's page, its posting dialog, and a class's grades
   // as its Coordinator checks them.
   {
@@ -2157,15 +2196,14 @@ const TARGET_SWEEP = [
     minimum: 1,
   },
   { name: 'session', route: '/session', settle: 'Sign Out Everywhere', minimum: 2 },
-  // The search box, the Search button and the "Add a person" link, settled on the link because
-  // it waits for the account read (decision 0350). The nav lives in the header, outside
-  // `<main>`, and is counted on no route.
+  // The search box and the Search button; the Add link left with decision 0526, adding being
+  // the Add People tab. The nav lives in the header, outside `<main>`, and is counted on no
+  // route.
   {
     name: 'people, before searching',
     route: '/people',
-    settleRole: 'link' as const,
-    settle: 'Add a person',
-    minimum: 3,
+    settle: 'Search',
+    minimum: 2,
   },
   // 5 Field inputs, 5 radios (2 sex + 3 civil status), the leader search input,
   // its Find button, and the submit button.
@@ -2607,6 +2645,13 @@ const TARGET_SWEEP = [
  * prevent one list over.
  */
 const TARGET_EXEMPT: { name: string; why: string }[] = [
+  {
+    name: 'equipping enrollment, in the class from',
+    why:
+      'The measured "equipping enrollment" with its Admin-only "In the class from" box open ' +
+      '(decision 0524): two labelled radios, as on "add a person", and a Reason Field, the ' +
+      'primitives measured there and on every screen.',
+  },
   ...['equipping classes, editing a class', "equipping classes, a class's students"].map((name) => ({
     name,
     why:
@@ -3430,15 +3475,19 @@ test('the People item carries People, No Leader Yet and Family Tree tabs', async
   // No Leader Yet between them since decision 0381.
   await expect(tabs.getByRole('link')).toHaveText([
       'Add People',
+      'Edit People',
       /^No Leader Yet/,
       'Family Tree',
       'Absent 3+ Months',
     ]);
-  await expect(tabs.locator('a[aria-current="page"]')).toHaveText('Add People');
+  // The search is Edit People, and Add People is the form (decision 0526).
+  await expect(tabs.locator('a[aria-current="page"]')).toHaveText('Edit People');
   await expect(tabs.getByRole('link', { name: 'Number of People', exact: true })).toHaveCount(0);
   await expect(tabs.getByRole('link', { name: 'Branch', exact: true })).toHaveCount(0);
 
   await tabs.getByRole('link', { name: 'Add People', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(tabs.getByRole('link', { name: 'Edit People', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tabs.getByRole('link', { name: /^No Leader Yet/ })).toBeFocused();
   await page.keyboard.press('Tab');

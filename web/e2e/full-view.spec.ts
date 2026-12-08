@@ -324,6 +324,7 @@ test.describe('a Recording-only account (decision 0323)', () => {
     // The People tab and My People (decision 0422).
     await expect(page.getByRole('navigation', { name: 'People' }).getByRole('link')).toHaveText([
       'Add People',
+      'Edit People',
       'My People',
     ]);
     await expect(page.getByRole('link', { name: 'Branch', exact: true })).toHaveCount(0);
@@ -337,6 +338,7 @@ test.describe('a Recording-only account (decision 0323)', () => {
 
     await expect(page.getByRole('navigation', { name: 'People' }).getByRole('link')).toHaveText([
       'Add People',
+      'Edit People',
       /^No Leader Yet/,
       'Family Tree',
       'Absent 3+ Months',

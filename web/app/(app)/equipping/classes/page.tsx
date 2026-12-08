@@ -9,6 +9,7 @@ import { Button, buttonClasses } from '@/components/ui/button';
 import { SearchResults } from '@/components/search-results';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
+import { SavedNote, savedTime } from '@/components/ui/saved-note';
 import { Field, SearchField } from '@/components/ui/field';
 import { CONTROL_BAR } from '@/components/ui/frame';
 import { SelectField } from '@/components/ui/select-field';
@@ -86,6 +87,8 @@ export default function ClassesPage() {
   const [editing, setEditing] = useState<CoordinatedClass | null>(null);
   const [viewing, setViewing] = useState<CoordinatedClass | null>(null);
   const [cancelling, setCancelling] = useState<CoordinatedClass | null>(null);
+  // What the last save did, said on the page once its dialog has closed (decision 0525).
+  const [done, setDone] = useState<string | null>(null);
 
   // The levels the reader coordinates (decision 0514): a picker only when there is more than one.
   const levels = useQuery({
@@ -145,6 +148,7 @@ export default function ClassesPage() {
               : null
         }
       />
+      <SavedNote text={done} boxed />
       {classes.data && shown.length === 0 ? (
         <p className="text-muted mt-4 text-sm">
           {!classes.data.data.some((each) => listedUnder('ALL', each)) && status === 'ALL'
@@ -257,17 +261,18 @@ export default function ClassesPage() {
           </Table>
         </>
       ) : null}
-      <OpenClassDialog term={shownTerm} open={opening} onClose={() => setOpening(false)} />
+      <OpenClassDialog term={shownTerm} open={opening} onClose={() => setOpening(false)} onDone={setDone} />
       <TeacherDialog
         level={level}
         cls={editingNow}
         onClose={() => setEditing(null)}
+        onDone={setDone}
         onCancelClass={(each) => {
           setEditing(null);
           setCancelling(each);
         }}
       />
-      <CancelClassDialog cls={cancelling} onClose={() => setCancelling(null)} />
+      <CancelClassDialog cls={cancelling} onClose={() => setCancelling(null)} onDone={setDone} />
       <StudentsDialog cls={viewing} onClose={() => setViewing(null)} />
     </EquippingFrame>
   );
@@ -433,7 +438,17 @@ function PersonSearch({
   );
 }
 
-function OpenClassDialog({ term, open, onClose }: { term: Term; open: boolean; onClose: () => void }) {
+function OpenClassDialog({
+  term,
+  open,
+  onClose,
+  onDone,
+}: {
+  term: Term;
+  open: boolean;
+  onClose: () => void;
+  onDone: (done: string) => void;
+}) {
   const queryClient = useQueryClient();
   const seasons = useQuery({
     queryKey: ['equipping', 'coordinate', 'seasons'],
@@ -474,6 +489,7 @@ function OpenClassDialog({ term, open, onClose }: { term: Term; open: boolean; o
       return openClass(body, idempotencyKeyFor('equipping-coordinator-open-class', writeKey, body));
     },
     onSuccess: async (opened) => {
+      onDone(`Opened ${name.trim()}.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       const cannotRecord = opened.account !== undefined && opened.account !== null && opened.account !== 'ACTIVE';
@@ -575,7 +591,7 @@ function OpenClassDialog({ term, open, onClose }: { term: Term; open: boolean; o
         <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
         <DialogActions>
           <Button type="submit" disabled={save.isPending}>
-            Open the class
+            {save.isPending ? 'Opening…' : 'Open the class'}
           </Button>
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
@@ -598,6 +614,8 @@ function WhenAndWhere({ cls }: { cls: CoordinatedClass }) {
   const [place, setPlace] = useState(cls.place ?? '');
   const [firstLesson, setFirstLesson] = useState(cls.first_lesson_on);
   const [writeKey, renewWriteKey] = useWriteKey();
+  // When the last save landed, so a second save says so too (decision 0525).
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => {
       const body = {
@@ -609,6 +627,7 @@ function WhenAndWhere({ cls }: { cls: CoordinatedClass }) {
       return correctClass(cls.id, body, idempotencyKeyFor('equipping-correct-class', writeKey, { id: cls.id, ...body }));
     },
     onSuccess: async () => {
+      setSavedAt(savedTime());
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -648,8 +667,8 @@ function WhenAndWhere({ cls }: { cls: CoordinatedClass }) {
           <Field label="First lesson" type="date" autoComplete="off" value={firstLesson} onChange={(event) => setFirstLesson(event.target.value)} required />
           <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
           {save.data ? (
-            <p role="status" className={save.data.clash ? 'text-field-invalid text-sm font-semibold' : 'text-sm'}>
-              {save.data.corrected ? 'Saved.' : 'Nothing changed.'}
+            <p role="status" className={save.data.clash ? 'text-field-invalid text-sm font-semibold' : 'text-ink text-sm font-semibold'}>
+              ✓ {save.data.corrected ? `Saved at ${savedAt ?? savedTime()}.` : 'Nothing changed.'}
               {save.data.clash && cls.teacher?.full_name
                 ? ` ${clashLine(cls.teacher.full_name, save.data.clash, '')}`
                 : ''}
@@ -657,7 +676,7 @@ function WhenAndWhere({ cls }: { cls: CoordinatedClass }) {
           ) : null}
           <div>
             <Button type="submit" disabled={save.isPending}>
-              Save when and where
+              {save.isPending ? 'Saving…' : 'Save when and where'}
             </Button>
           </div>
         </form>
@@ -706,7 +725,15 @@ function CancelSection({ cls, onCancelClass }: { cls: CoordinatedClass; onCancel
  * The confirm step (decision 0510, point 4): names the class, says what happens, takes a reason,
  * and offers *Keep the class* beside *Cancel the class*, neither chosen first.
  */
-function CancelClassDialog({ cls, onClose }: { cls: CoordinatedClass | null; onClose: () => void }) {
+function CancelClassDialog({
+  cls,
+  onClose,
+  onDone,
+}: {
+  cls: CoordinatedClass | null;
+  onClose: () => void;
+  onDone: (done: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
   const [showErrors, setShowErrors] = useState(false);
@@ -715,6 +742,7 @@ function CancelClassDialog({ cls, onClose }: { cls: CoordinatedClass | null; onC
     mutationFn: () =>
       cancelClass(cls!.id, reason.trim(), idempotencyKeyFor('equipping-cancel-class', writeKey, { id: cls!.id, reason: reason.trim() })),
     onSuccess: async () => {
+      onDone(`Cancelled ${cls?.name ?? 'the class'}. It is kept under Status: Cancelled.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       close();
@@ -771,7 +799,7 @@ function CancelClassDialog({ cls, onClose }: { cls: CoordinatedClass | null; onC
         <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
         <DialogActions>
           <Button type="submit" disabled={save.isPending}>
-            Cancel the class
+            {save.isPending ? 'Cancelling…' : 'Cancel the class'}
           </Button>
           <Button type="button" variant="secondary" onClick={close}>
             Keep the class
@@ -820,11 +848,13 @@ function TeacherDialog({
   level,
   cls,
   onClose,
+  onDone,
   onCancelClass,
 }: {
   level: EquippingLevel;
   cls: CoordinatedClass | null;
   onClose: () => void;
+  onDone: (done: string) => void;
   onCancelClass: (cls: CoordinatedClass) => void;
 }) {
   const queryClient = useQueryClient();
@@ -841,6 +871,7 @@ function TeacherDialog({
       return setTeacher(cls!.id, chosen!.id, idempotencyKeyFor('equipping-set-teacher', writeKey, { id: cls!.id, ...body }));
     },
     onSuccess: async () => {
+      onDone(`${chosen?.full_name ?? 'The Teacher'} is now the Teacher of ${cls?.name ?? 'the class'}.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       close();
@@ -882,12 +913,13 @@ function TeacherDialog({
             {clash.data ? <AccountWarning name={chosen.full_name} account={clash.data.account} /> : null}
           </div>
         )}
-        <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
         {cls ? <GuidesSection level={level} classId={cls.id} /> : null}
         {cls ? <CancelSection cls={cls} onCancelClass={() => onCancelClass(cls)} /> : null}
+        {/* Beside the button that saved, where a refusal is seen (decision 0525). */}
+        <FailureNotice failure={save.isError ? describeFailure(save.error) : null} />
         <DialogActions>
           <Button type="button" disabled={chosen === null || save.isPending} onClick={() => save.mutate()}>
-            Save Teacher
+            {save.isPending ? 'Saving…' : 'Save Teacher'}
           </Button>
           <Button type="button" variant="secondary" onClick={close}>
             Close
@@ -906,6 +938,8 @@ function TeacherDialog({
 function GuidesSection({ level, classId }: { level: EquippingLevel; classId: string }) {
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
+  // What the last add or removal did, said under the list (decision 0525).
+  const [note, setNote] = useState<string | null>(null);
   // One key per body until a save lands (decision 0127), so a retry replays rather than repeats.
   const [writeKey, renewWriteKey] = useWriteKey();
   const read = useQuery({
@@ -914,18 +948,20 @@ function GuidesSection({ level, classId }: { level: EquippingLevel; classId: str
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['equipping'] });
   const add = useMutation({
-    mutationFn: (personId: string) =>
-      nameGuide(classId, personId, idempotencyKeyFor('equipping-name-guide', writeKey, { classId, personId })),
-    onSuccess: async () => {
+    mutationFn: (person: { id: string; full_name: string }) =>
+      nameGuide(classId, person.id, idempotencyKeyFor('equipping-name-guide', writeKey, { classId, personId: person.id })),
+    onSuccess: async (_, person) => {
+      setNote(`Added ${person.full_name} as a Guide.`);
       renewWriteKey();
       setAdding(false);
       await refresh();
     },
   });
   const remove = useMutation({
-    mutationFn: (guideId: string) =>
-      removeGuide(classId, guideId, idempotencyKeyFor('equipping-remove-guide', writeKey, { classId, guideId })),
-    onSuccess: async () => {
+    mutationFn: (guide: { id: string; name: string }) =>
+      removeGuide(classId, guide.id, idempotencyKeyFor('equipping-remove-guide', writeKey, { classId, guideId: guide.id })),
+    onSuccess: async (_, guide) => {
+      setNote(`Removed ${guide.name} as a Guide.`);
       renewWriteKey();
       await refresh();
     },
@@ -948,12 +984,18 @@ function GuidesSection({ level, classId }: { level: EquippingLevel; classId: str
               {listName(g.person)} <span className="text-muted">· {g.sex === 'FEMALE' ? 'women' : 'men'}</span>
               {g.archived ? <span className="text-muted"> · archived, takes no new students</span> : null}
             </span>
-            <Button type="button" variant="secondary" disabled={remove.isPending} onClick={() => remove.mutate(g.id)}>
-              Remove
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate({ id: g.id, name: listName(g.person) ?? 'the Guide' })}
+            >
+              {remove.isPending && remove.variables?.id === g.id ? 'Removing…' : 'Remove'}
             </Button>
           </li>
         ))}
       </ul>
+      <SavedNote text={note} className="mt-2" />
       <FailureNotice failure={add.isError ? describeFailure(add.error) : remove.isError ? describeFailure(remove.error) : null} />
       {adding ? (
         <div className="mt-2">
@@ -963,8 +1005,13 @@ function GuidesSection({ level, classId }: { level: EquippingLevel; classId: str
             empty="Nobody who may guide has that name."
             purpose="add as a Guide"
             search={(term, signal) => searchGuides(term, signal, level)}
-            onChoose={(person) => add.mutate(person.id)}
+            onChoose={(person) => add.mutate({ id: person.id, full_name: person.full_name ?? 'them' })}
           />
+          {add.isPending ? (
+            <p role="status" className="text-muted mt-2 text-sm">
+              Adding {add.variables?.full_name}…
+            </p>
+          ) : null}
         </div>
       ) : (
         <Button type="button" variant="secondary" className="mt-2" onClick={() => setAdding(true)}>
@@ -1012,6 +1059,8 @@ function StudentsDialog({ cls, onClose }: { cls: CoordinatedClass | null; onClos
 function StudentRow({ each, guides }: { each: ClassStudent; guides: ClassGuide[] }) {
   const queryClient = useQueryClient();
   const [writeKey, renewWriteKey] = useWriteKey();
+  // The swap just made, said under the student (decision 0525).
+  const [note, setNote] = useState<string | null>(null);
   const swap = useMutation({
     mutationFn: (guideId: string) =>
       swapGuide(
@@ -1019,7 +1068,9 @@ function StudentRow({ each, guides }: { each: ClassStudent; guides: ClassGuide[]
         guideId,
         idempotencyKeyFor('equipping-swap-guide', writeKey, { enrollment: each.enrollment_id, guideId }),
       ),
-    onSuccess: async () => {
+    onSuccess: async (_, guideId) => {
+      const guide = guides.find((g) => g.id === guideId);
+      setNote(`Guide is now ${(guide && listName(guide.person)) ?? 'changed'}.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
     },
@@ -1060,6 +1111,12 @@ function StudentRow({ each, guides }: { each: ClassStudent; guides: ClassGuide[]
           </SelectField>
         </div>
       ) : null}
+      {swap.isPending ? (
+        <p role="status" className="text-muted mt-1 text-sm">
+          Saving…
+        </p>
+      ) : null}
+      <SavedNote text={swap.isPending ? null : note} className="mt-1" />
       <FailureNotice failure={swap.isError ? describeFailure(swap.error) : null} />
     </li>
   );

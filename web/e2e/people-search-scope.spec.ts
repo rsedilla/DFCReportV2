@@ -94,12 +94,12 @@ test.describe('which search each surface asks for', () => {
       await page.goto('/people');
 
       // The label says what to type, so nothing is repeated under the box (decision 0455).
-      await expect(page.getByLabel('Search by name or Member ID')).toBeVisible();
+      await expect(page.getByLabel('Find someone to edit, by name or Member ID')).toBeVisible();
       await expect(page.getByText('Search by name or Member ID to find someone.')).toHaveCount(0);
       await expect(page.getByRole('table', { name: 'People you oversee' })).toHaveCount(0);
       expect(searches).toEqual([]);
 
-      await page.getByLabel('Search by name').fill('Marilou');
+      await page.getByLabel('Find someone to edit, by name or Member ID').fill('Marilou');
       await page.getByRole('button', { name: 'Search' }).click();
 
       await expect(
@@ -120,10 +120,10 @@ test.describe('which search each surface asks for', () => {
     await mockPeople(page);
     await page.goto('/people');
 
-    const note = page.getByText('Add searches the whole church as you type', { exact: false });
+    const note = page.getByText('Add People checks the whole church as you type', { exact: false });
     const info = page.getByRole('button', { name: 'How to find someone' });
     // Not part of the box's name.
-    await expect(page.getByRole('searchbox', { name: 'Search by name or Member ID', exact: true })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Find someone to edit, by name or Member ID', exact: true })).toBeVisible();
     await expect(note).toBeHidden();
     await info.click();
     await expect(page.getByText('Finds the people you oversee')).toBeVisible();
@@ -137,14 +137,31 @@ test.describe('which search each surface asks for', () => {
     await expect(info).toBeHidden();
   });
 
-  // Senior Pastor, who holds none (decision 0326), is not offered it.
+  // Senior Pastor, who holds none (decision 0326), is not offered it. Since decision 0526 it is
+  // the Add People tab, opening on the form, and the search is Edit People with no Add button.
   test('Add a person is offered to a holder of people.create and not to a Senior Pastor', async ({
     page,
   }) => {
     await mockSignedIn(page);
     await mockPeople(page);
     await page.goto('/people');
-    await expect(page.getByRole('link', { name: 'Add a person' })).toBeVisible();
+    const tabs = page.getByRole('navigation', { name: 'People' });
+    await expect(tabs.getByRole('link', { name: 'Add People', exact: true })).toHaveAttribute(
+      'href',
+      '/people/new',
+    );
+    await expect(tabs.getByRole('link', { name: 'Edit People', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('link', { name: 'Add a person' })).toHaveCount(0);
+    await tabs.getByRole('link', { name: 'Add People', exact: true }).click();
+    await expect(page).toHaveURL(/\/people\/new$/);
+    await expect(page.getByRole('heading', { name: 'Add a person' })).toBeVisible();
+    await expect(tabs.getByRole('link', { name: 'Add People', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
     // A Senior Pastor has no People item, so the page is not offered at all (decision 0379).
     await mockScreens(page, 'SENIOR_PASTOR');
@@ -158,7 +175,7 @@ test.describe('which search each surface asks for', () => {
     const searches = await recordSearches(page);
 
     await page.goto('/people');
-    await page.getByLabel('Search by name').fill('Bautista');
+    await page.getByLabel('Find someone to edit, by name or Member ID').fill('Bautista');
     await page.getByRole('button', { name: 'Search' }).click();
 
     await expect
@@ -414,16 +431,16 @@ test.describe('the browser Back button on the People screen', () => {
     await mockPeople(page);
     await page.goto('/people');
 
-    await page.getByLabel('Search by name or Member ID').fill('mar');
+    await page.getByLabel('Find someone to edit, by name or Member ID').fill('mar');
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(page).toHaveURL(/q=mar/);
 
     await page.reload();
-    await expect(page.getByLabel('Search by name or Member ID')).toHaveValue('mar');
+    await expect(page.getByLabel('Find someone to edit, by name or Member ID')).toHaveValue('mar');
 
     await page.goBack();
     await expect(page).not.toHaveURL(/q=mar/);
-    await expect(page.getByLabel('Search by name or Member ID')).toHaveValue('');
+    await expect(page.getByLabel('Find someone to edit, by name or Member ID')).toHaveValue('');
   });
 
   // An emptied box's button reads Clear search on every list (owner, 2026-10-13).
@@ -432,11 +449,11 @@ test.describe('the browser Back button on the People screen', () => {
     await mockPeople(page);
     await page.goto('/people');
 
-    await page.getByLabel('Search by name or Member ID').fill('mar');
+    await page.getByLabel('Find someone to edit, by name or Member ID').fill('mar');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page).toHaveURL(/q=mar/);
 
-    await page.getByLabel('Search by name or Member ID').fill('');
+    await page.getByLabel('Find someone to edit, by name or Member ID').fill('');
     await page.getByRole('button', { name: 'Clear search', exact: true }).click();
     await expect(page).not.toHaveURL(/q=/);
     await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
@@ -455,7 +472,7 @@ test.describe('what the People screen says when it finds nobody', () => {
     );
 
     await page.goto('/people');
-    await page.getByLabel('Search by name').fill('Nobodyhere');
+    await page.getByLabel('Find someone to edit, by name or Member ID').fill('Nobodyhere');
     await page.getByRole('button', { name: 'Search' }).click();
 
     const main = page.locator('main');
@@ -490,7 +507,7 @@ test.describe('what the People screen says when a term is too short once tidied'
     );
 
     await page.goto('/people');
-    await page.getByLabel('Search by name').fill('a-');
+    await page.getByLabel('Find someone to edit, by name or Member ID').fill('a-');
     await page.getByRole('button', { name: 'Search' }).click();
 
     const main = page.locator('main');

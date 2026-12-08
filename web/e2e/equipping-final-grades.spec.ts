@@ -44,7 +44,13 @@ test('posting asks first, and says it is final', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Post Life Class A?' });
   await expect(dialog).toContainText('2 passed · 2 not passed · 1 not yet.');
   await expect(dialog).toContainText('A change after posting is made by the Admin, with a reason.');
+  // Held a moment, so the click is seen to have been taken (decision 0525).
+  await page.route('**/post', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
   await dialog.getByRole('button', { name: 'Post grades' }).click();
+  await expect(dialog.getByRole('button', { name: 'Posting…' })).toBeDisabled();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].url).toMatch(new RegExp(`/final-grades/classes/${ATTENDANCE_IDS.classId}/post$`));
 });
@@ -139,4 +145,8 @@ test('the Admin changes a SOL record after posting, recorded wrongly only (decis
     details: 'Handed in at L7 itself; the Teacher missed the tick.',
     changes_seen: 0,
   });
+  // The dialog closes and the page says what was saved (decision 0525).
+  await expect(page.getByRole('status').filter({ hasText: '✓ Saved the change' })).toHaveText(
+    '✓ Saved the change to Nestor Villamor’s grade.',
+  );
 });
