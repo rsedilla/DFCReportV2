@@ -123,6 +123,10 @@ test('the SOL 1 form reads three requirements, the manual ticked in its own row,
     expect.objectContaining({ level: 'SOL_1', manual_confirmed: true, exception_reason: expect.any(String) }),
   );
   expect(sent[0]).not.toHaveProperty('bible_confirmed');
+  // The dialog closes and the page says who was registered, and the line stays (decision 0525).
+  await expect(page.getByRole('status').filter({ hasText: '✓' })).toHaveText(
+    '✓ Registered Wilfredo Sanchez for SOL 1.',
+  );
 });
 
 test('a Coordinator of two levels picks between them, and is told who else coordinates', async ({ page }) => {

@@ -30,6 +30,7 @@ export function SectionFrame({
   section,
   children,
   bare = false,
+  peopleTab,
 }: {
   section: Section;
   children: ReactNode;
@@ -38,6 +39,11 @@ export function SectionFrame({
    * its own way back, where the sidebar already says which section it is in.
    */
   bare?: boolean;
+  /**
+   * The People tab this page is, for a page that is one (decision 0526: the add form is Add
+   * People). Left out, no People tab is chosen, as on a person's page.
+   */
+  peopleTab?: '/people/new';
 }) {
   const me = useQuery({ queryKey: ['me'], queryFn: ({ signal }) => getMe(signal) });
 
@@ -74,7 +80,7 @@ export function SectionFrame({
       </p>
       {section === 'people' ? (
         // No tab chosen: a person's page is no tab's, and "Add People" chosen read as adding one.
-        <PeopleTabs current={null}>
+        <PeopleTabs current={peopleTab ?? null}>
           <div className="pt-4">{children}</div>
         </PeopleTabs>
       ) : (

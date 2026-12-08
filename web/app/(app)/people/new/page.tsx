@@ -428,15 +428,14 @@ function NewPersonForm() {
 
   return (
     <main id="main" className={PAGE_WIDTH.READING}>
-      <SectionFrame section="people">
-      <p className="text-sm">
-        {forNetworkAdmin ? (
+      {/* The plain form is the Add People tab (decision 0526), so it needs no way back. */}
+      <SectionFrame section="people" peopleTab={forNetworkAdmin || forRegistrar ? undefined : '/people/new'}>
+      {forNetworkAdmin ? (
+        <p className="text-sm">
           <TextLink href="/admin?tab=accounts">Back to Accounts</TextLink>
-        ) : (
-          <TextLink href="/people">Back to people</TextLink>
-        )}
-      </p>
-      <h1 className="mt-4 text-xl font-semibold tracking-tight">
+        </p>
+      ) : null}
+      <h1 className={forNetworkAdmin ? 'mt-4 text-xl font-semibold tracking-tight' : 'text-xl font-semibold tracking-tight'}>
         {forRegistrar ? 'Add a Registrar account' : forNetworkAdmin ? 'Add a Network Admin' : 'Add a person'}
       </h1>
       <p className="text-muted mt-2 max-w-2xl text-sm leading-relaxed">
@@ -444,7 +443,7 @@ function NewPersonForm() {
           ? 'A record of its own, under their real name, kept apart from any record they already have. It has no leader and no Cell, and is in no count of people. The match check below will find their own record: that is expected.'
           : forNetworkAdmin
           ? 'Their Network is set from their sex. They have no leader and no Cell, and are in no count of people.'
-          : 'Search first — most “new” people already have a record somewhere in the church.'}
+          : 'As you type their name, DREAMS checks the whole church for a record already there, so nobody is added twice.'}
       </p>
 
       <form onSubmit={onSubmit} className="mt-8 flex flex-col" data-form-layout noValidate>
