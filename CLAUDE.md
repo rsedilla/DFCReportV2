@@ -249,9 +249,11 @@ rewritten to remove that language, because resolving each by inference is how a
 false cross-reference gets introduced, and this log records enough of those
 already. Each file carries previous/next links instead, so a positional reference
 resolves exactly as well as it did in the single file and no better. *Recounted on
-2026-12-07, the trigger being decision 0524 meeting 0523 and 0525 on `main`: of 524 files, 523 carry
-`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0525 each moved the first
+2026-12-07, the trigger being decision 0526 meeting 0524 on `main`: of 525 files, 524 carry
+`Previous:`, 181 carry `Next:`, and 180 carry both on one line. 0213 through 0526 each moved the first
 two and neither of the others, none of them carrying a `Next:`. The recount before this one was dated
+2026-12-07 and triggered by 0524 meeting 0523 and 0525 on `main`, and was left stale by 0526 arriving from PR #590 the same day; 0526's own
+recount on its branch, dated 2026-12-06, set 0523 to 0525 aside and never reached `main`. The one before that was dated
 2026-12-07 and triggered by 0525 meeting 0523 on `main`, and was left stale by 0524 arriving from PR #589 the same day; 0524's own
 recount on its branch, dated 2026-12-06, set 0523 and 0525 aside and never reached `main`. The one before that was dated
 2026-12-05 and triggered by 0523, and was left stale by 0525 arriving from PR #588 two days later; 0525's own
@@ -1101,6 +1103,7 @@ one, in the paragraph whose subject is false cross-references, and
 - 2026-12-05 — [A Guide's class card counts their students, and a save of who came says it saved](docs/decisions/0523-a-guides-card-counts-their-students-and-a-save-of-who-came-says-it-saved.md)
 - 2026-12-06 — [A class encoded late enrolls its students from its first lesson, and LC101 was corrected once](docs/decisions/0524-a-class-encoded-late-enrolls-its-students-from-its-first-lesson.md)
 - 2026-12-06 — [Every Equipping save says it is saving, and then what it saved](docs/decisions/0525-every-equipping-save-says-it-is-saving-and-then-what-it-saved.md)
+- 2026-12-06 — [Add People opens the form, and Edit People is the search](docs/decisions/0526-add-people-opens-the-form-and-edit-people-is-the-search.md)
 
 ### Open — awaiting a ruling
 

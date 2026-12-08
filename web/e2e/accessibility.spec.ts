@@ -307,7 +307,7 @@ const SCANS = [
       await mockPeople(page);
     },
     async arrange(page: import('@playwright/test').Page) {
-      await page.getByLabel('Search by name').fill('an');
+      await page.getByLabel('Find someone to edit, by name or Member ID').fill('an');
       await page.getByRole('button', { name: 'Search' }).click();
       // The table from `sm` up and a list below it, so each name is in the page twice.
       await expect(
@@ -2196,15 +2196,14 @@ const TARGET_SWEEP = [
     minimum: 1,
   },
   { name: 'session', route: '/session', settle: 'Sign Out Everywhere', minimum: 2 },
-  // The search box, the Search button and the "Add a person" link, settled on the link because
-  // it waits for the account read (decision 0350). The nav lives in the header, outside
-  // `<main>`, and is counted on no route.
+  // The search box and the Search button; the Add link left with decision 0526, adding being
+  // the Add People tab. The nav lives in the header, outside `<main>`, and is counted on no
+  // route.
   {
     name: 'people, before searching',
     route: '/people',
-    settleRole: 'link' as const,
-    settle: 'Add a person',
-    minimum: 3,
+    settle: 'Search',
+    minimum: 2,
   },
   // 5 Field inputs, 5 radios (2 sex + 3 civil status), the leader search input,
   // its Find button, and the submit button.
@@ -3476,15 +3475,19 @@ test('the People item carries People, No Leader Yet and Family Tree tabs', async
   // No Leader Yet between them since decision 0381.
   await expect(tabs.getByRole('link')).toHaveText([
       'Add People',
+      'Edit People',
       /^No Leader Yet/,
       'Family Tree',
       'Absent 3+ Months',
     ]);
-  await expect(tabs.locator('a[aria-current="page"]')).toHaveText('Add People');
+  // The search is Edit People, and Add People is the form (decision 0526).
+  await expect(tabs.locator('a[aria-current="page"]')).toHaveText('Edit People');
   await expect(tabs.getByRole('link', { name: 'Number of People', exact: true })).toHaveCount(0);
   await expect(tabs.getByRole('link', { name: 'Branch', exact: true })).toHaveCount(0);
 
   await tabs.getByRole('link', { name: 'Add People', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(tabs.getByRole('link', { name: 'Edit People', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tabs.getByRole('link', { name: /^No Leader Yet/ })).toBeFocused();
   await page.keyboard.press('Tab');

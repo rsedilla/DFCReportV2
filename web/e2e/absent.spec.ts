@@ -39,7 +39,7 @@ test.describe('Absent 3+ Months (decision 0397)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/people/absent');
 
-    const tab = page.getByRole('navigation', { name: 'People' }).getByRole('link').nth(3);
+    const tab = page.getByRole('navigation', { name: 'People' }).getByRole('link').nth(4);
     await expect(tab).toHaveText('Absent 3+ Months');
     await expect(tab).toHaveAttribute('aria-current', 'page');
 
