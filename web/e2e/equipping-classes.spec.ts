@@ -76,10 +76,13 @@ test('Edit names a Guide from a search with a Choose button, and removes one', a
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].url).toMatch(/\/classes\/[^/]+\/guides$/);
   expect(sent[0].body).toEqual({ person_id: '3f1b7c6e-0000-4000-8000-00000000a601' });
+  // Each save says what it did, and the line stays (decision 0525).
+  await expect(guides.getByRole('status').filter({ hasText: '✓' })).toHaveText('✓ Added Josefina Uy as a Guide.');
 
   await guides.getByRole('listitem').filter({ hasText: 'Pineda, Danilo' }).getByRole('button', { name: 'Remove' }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].url).toMatch(/\/guides\/3f1b7c6e-0000-4000-8000-00000000a102\/remove$/);
+  await expect(guides.getByRole('status').filter({ hasText: '✓' })).toHaveText('✓ Removed Pineda, Danilo as a Guide.');
 });
 
 test('Students shows each Cell leader and Guide, says No Guide yet, and swaps a Guide', async ({ page }) => {
@@ -103,6 +106,9 @@ test('Students shows each Cell leader and Guide, says No Guide yet, and swaps a 
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].url).toMatch(/\/enrollments\/3f1b7c6e-0000-4000-8000-00000000a302\/guide$/);
   expect(sent[0].body).toEqual({ guide_id: '3f1b7c6e-0000-4000-8000-00000000a102' });
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Ocampo, Hernan' }).getByRole('status')).toHaveText(
+    '✓ Guide is now Pineda, Danilo.',
+  );
 });
 
 test('naming a Teacher with no account warns that they cannot record, and still saves', async ({ page }) => {
@@ -144,7 +150,8 @@ test('When and where corrects the day, time, place and first lesson', async ({ p
   await expect(box.getByLabel('Day')).toHaveValue('6');
   await box.getByLabel('Place').fill('Hall B');
   await box.getByRole('button', { name: 'Save when and where' }).click();
-  await expect(box.getByRole('status')).toHaveText('Saved.');
+  // A save is said with a ✓ and the time it landed, and stays (decision 0525).
+  await expect(box.getByRole('status')).toHaveText(/^✓ Saved at \d{1,2}:\d{2} (am|pm)\.$/);
   expect(sent).toHaveLength(1);
   expect(sent[0].url).toMatch(/\/classes\/3f1b7c6e-0000-4000-8000-00000000e002\/correction$/);
   expect(sent[0].body).toEqual({ day_of_week: 6, time_of_day: '15:00', place: 'Hall B', first_lesson_on: '2026-12-05' });

@@ -11,11 +11,13 @@ import {
   createPerson,
   createTestApp,
 } from '../setup/fixtures';
+import { stageMeetings } from '../setup/queue-staging';
 
 import type { INestApplication } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../src/database/schema';
 import type { TestAccount, TestCell, TestPerson } from '../setup/fixtures';
+import type { StagedMeetings } from '../setup/queue-staging';
 
 /**
  * `GET /api/v1/cells/meetings/awaiting?whose=…` — the recording queue's branch view
@@ -37,8 +39,8 @@ import type { TestAccount, TestCell, TestPerson } from '../setup/fixtures';
  *   - DCC is listed by Sunday, counting leaders **beneath** the actor who still owe a
  *     record; the actor's own obligation is on their own checklist and is not counted
  *
- * Meeting dates are derived from the database's clock by the same staging rule
- * `cell-meetings-awaiting.e2e.spec.ts` uses and documents; see that file for why.
+ * Meeting dates are derived from the database's clock by the staging rule in
+ * `test/setup/queue-staging.ts`, which `cell-meetings-awaiting.e2e.spec.ts` shares.
  *
  * Fixture names and email addresses are invented (CLAUDE.md, Secrets).
  */
@@ -69,61 +71,11 @@ describe('the recording queue’s branch view (section 19, decision 0258)', () =
     return result.rows[0].today;
   };
 
-  const daysFalling = (
-    year: number,
-    month: number,
-    through: number,
-    dayOfWeek: number,
-  ): string[] => {
-    const dates: string[] = [];
+  /** A month and a weekday of it with `count` or more meetings in open weeks. */
+  const stage = async (count: number): Promise<StagedMeetings> => {
+    const result = await sql<{ now: Date }>`SELECT now() AS now`.execute(db);
 
-    for (let d = 1; d <= through; d += 1) {
-      const at = new Date(Date.UTC(year, month - 1, d));
-      if (at.getUTCDay() === dayOfWeek % 7) {
-        dates.push(`${year}-${pad(month)}-${pad(d)}`);
-      }
-    }
-
-    return dates;
-  };
-
-  /** An open month and a weekday of it with `count` or more elapsed meeting dates. */
-  const stage = async (
-    count: number,
-  ): Promise<{ month: string; dayOfWeek: number; dates: string[]; created: Date }> => {
-    const today = await manilaToday();
-    const [year, month, day] = today.split('-').map(Number);
-
-    const candidates = [{ year, month, through: day }];
-
-    if (day <= 7) {
-      const previous = new Date(Date.UTC(year, month - 2, 1));
-      const previousYear = previous.getUTCFullYear();
-      const previousMonth = previous.getUTCMonth() + 1;
-
-      candidates.push({
-        year: previousYear,
-        month: previousMonth,
-        through: new Date(Date.UTC(previousYear, previousMonth, 0)).getUTCDate(),
-      });
-    }
-
-    for (const candidate of candidates) {
-      for (let dayOfWeek = 1; dayOfWeek <= 7; dayOfWeek += 1) {
-        const dates = daysFalling(candidate.year, candidate.month, candidate.through, dayOfWeek);
-
-        if (dates.length >= count) {
-          return {
-            month: `${candidate.year}-${pad(candidate.month)}-01`,
-            dayOfWeek,
-            dates,
-            created: new Date(Date.UTC(candidate.year - 1, 0, 1, 2)),
-          };
-        }
-      }
-    }
-
-    throw new Error(`no open month carries ${count} elapsed meetings falling on one weekday`);
+    return stageMeetings(count, new Date(result.rows[0].now));
   };
 
   /** A Manila calendar date shifted by whole days. */

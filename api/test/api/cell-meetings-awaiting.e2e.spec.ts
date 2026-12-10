@@ -12,11 +12,13 @@ import {
   createPerson,
   createTestApp,
 } from '../setup/fixtures';
+import { stageMeetings } from '../setup/queue-staging';
 
 import type { INestApplication } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../src/database/schema';
 import type { TestAccount, TestCell, TestPerson } from '../setup/fixtures';
+import type { StagedMeetings } from '../setup/queue-staging';
 
 /**
  * `GET /api/v1/cells/meetings/awaiting` — section 19's recording queue (ruling of
@@ -67,80 +69,15 @@ describe('the recording queue (sections 13 and 19)', () => {
     return result.rows[0].today;
   };
 
-  const pad = (value: number): string => String(value).padStart(2, '0');
-
-  /** Every day of one month falling on `dayOfWeek`, up to and including `through`. */
-  const daysFalling = (
-    year: number,
-    month: number,
-    through: number,
-    dayOfWeek: number,
-  ): string[] => {
-    const dates: string[] = [];
-
-    for (let d = 1; d <= through; d += 1) {
-      // Date.UTC, so the weekday is not the runner's local one.
-      const at = new Date(Date.UTC(year, month - 1, d));
-      // getUTCDay is 0 for Sunday; ISO 8601 makes it 7, and 7 % 7 is 0.
-      if (at.getUTCDay() === dayOfWeek % 7) {
-        dates.push(`${year}-${pad(month)}-${pad(d)}`);
-      }
-    }
-
-    return dates;
-  };
-
   /**
-   * An open month, a weekday of it, and the `count` or more meeting dates that follow —
-   * every one of them a day that has already begun in Manila.
-   *
-   * **The current month is preferred, and the close week is why it is not the only
-   * candidate.** In a month's first seven days no weekday has come round twice, so a
-   * case needing two meetings cannot be staged there at all. Section 13 keeps last
-   * month open through the 7th and every one of its days has begun, which is exactly
-   * the complement: outside the close week the current month carries two by its 8th,
-   * and inside it last month carries four or five.
-   *
-   * The Cell is created at the start of the year before, so the schedule is in force
-   * across the whole of whichever month is chosen.
+   * A month, a weekday of it, and the `count` or more meeting dates the queue lists for
+   * it, on the database's clock: see {@link stageMeetings}, which keeps only the dates
+   * whose week section 13 still holds open.
    */
-  const stage = async (
-    count: number,
-  ): Promise<{ month: string; dayOfWeek: number; dates: string[]; created: Date }> => {
-    const today = await manilaToday();
-    const [year, month, day] = today.split('-').map(Number);
+  const stage = async (count: number): Promise<StagedMeetings> => {
+    const result = await sql<{ now: Date }>`SELECT now() AS now`.execute(db);
 
-    const candidates = [{ year, month, through: day }];
-
-    if (day <= 7) {
-      const previous = new Date(Date.UTC(year, month - 2, 1));
-      const previousYear = previous.getUTCFullYear();
-      const previousMonth = previous.getUTCMonth() + 1;
-
-      candidates.push({
-        year: previousYear,
-        month: previousMonth,
-        // Day 0 of the next month is the last day of this one.
-        through: new Date(Date.UTC(previousYear, previousMonth, 0)).getUTCDate(),
-      });
-    }
-
-    for (const candidate of candidates) {
-      for (let dayOfWeek = 1; dayOfWeek <= 7; dayOfWeek += 1) {
-        const dates = daysFalling(candidate.year, candidate.month, candidate.through, dayOfWeek);
-
-        if (dates.length >= count) {
-          return {
-            month: `${candidate.year}-${pad(candidate.month)}-01`,
-            dayOfWeek,
-            dates,
-            created: new Date(Date.UTC(candidate.year - 1, 0, 1, 2)),
-          };
-        }
-      }
-    }
-
-    throw new Error(`no open month carries ${count} elapsed meetings falling on one weekday`);
+    return stageMeetings(count, new Date(result.rows[0].now));
   };
 
   /** An instant on a given Manila day, late enough to be after that day's meeting. */
@@ -264,9 +201,9 @@ describe('the recording queue (sections 13 and 19)', () => {
   });
 
   it('splits a closed Cell’s meetings between the leaders who held it', async () => {
-    // Two elapsed meetings, so there is something on each side of the handover. In a
-    // month's first week that means last month, which section 13 keeps open until the
-    // 7th, so the case runs every day of the year rather than most of them.
+    // Two elapsed meetings in open weeks, so there is something on each side of the
+    // handover. In a month's first week that means an earlier month's last open weeks
+    // (section 13), so the case runs every day of the year rather than most of them.
     const { month, dayOfWeek, dates, created } = await stage(2);
     const cell = await owedCell({ leader: mark, dayOfWeek, createdAt: created });
 
@@ -335,11 +272,12 @@ describe('the recording queue (sections 13 and 19)', () => {
     const { dayOfWeek, created } = await stage(1);
     await owedCell({ leader: mark, dayOfWeek, createdAt: created });
 
-    // Two months back is shut under every reading of section 13's window, whatever day
-    // of the month the suite runs on — one month back is shut only after the 7th.
+    // Three months back is shut whatever day the suite runs on. A month closes when the
+    // week holding its last day closes, which section 13 says can fall in the month after
+    // next (November 2026 closes on 4 January 2027), so two back is not always shut.
     const today = await manilaToday();
     const [year, month] = today.split('-').map(Number);
-    const shut = new Date(Date.UTC(year, month - 3, 1));
+    const shut = new Date(Date.UTC(year, month - 4, 1));
     const shutMonth = `${shut.getUTCFullYear()}-${String(shut.getUTCMonth() + 1).padStart(2, '0')}-01`;
 
     const response = await queue(shutMonth, markAccount);

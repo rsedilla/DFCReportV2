@@ -156,6 +156,7 @@ test.describe('No Leader Yet, a tab of People (decision 0381)', () => {
 
     await expect(peopleTabs(page).getByRole('link')).toHaveText([
       'Add People',
+      'Edit People',
       /^No Leader Yet\s*2$/,
       'Family Tree',
       'Absent 3+ Months',
@@ -247,7 +248,7 @@ test.describe('where the two lists are offered (decision 0381)', () => {
     await page.goto('/people');
 
     // Add People and My People (decision 0422), and neither list.
-    await expect(peopleTabs(page).getByRole('link')).toHaveText(['Add People', 'My People']);
+    await expect(peopleTabs(page).getByRole('link')).toHaveText(['Add People', 'Edit People', 'My People']);
     expect(asked).toEqual([]);
   });
 

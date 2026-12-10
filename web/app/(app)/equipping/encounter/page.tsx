@@ -207,14 +207,14 @@ function Enrolling({
                 save.mutate();
               }}
             >
-              Enroll {chosen.length} in the {label} Encounter
+              {save.isPending ? 'Enrolling…' : `Enroll ${chosen.length} in the ${label} Encounter`}
             </Button>
           </div>
         </div>
       ) : null}
       {justEnrolled !== null ? (
         <p className="text-sm font-semibold" role="status">
-          {justEnrolled} enrolled in the {label} Encounter.
+          ✓ {justEnrolled} enrolled in the {label} Encounter.
         </p>
       ) : null}
       {needs.length > 0 ? (

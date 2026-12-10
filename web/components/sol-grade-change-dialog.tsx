@@ -73,6 +73,7 @@ export function SolGradeChangeDialog({
   className,
   levelName,
   postedAt,
+  onDone,
 }: {
   open: boolean;
   onClose: () => void;
@@ -81,6 +82,8 @@ export function SolGradeChangeDialog({
   /** The class's level in words, which Training files or withdraws: SOL 1 or SOL 2 (decision 0516). */
   levelName: string;
   postedAt: string | null;
+  /** Told what was saved, to say it once the dialog has closed (decision 0525). */
+  onDone?: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const lessons = student.changeable?.lessons ?? [];
@@ -140,6 +143,7 @@ export function SolGradeChangeDialog({
         idempotencyKeyFor('equipping-grade-change', writeKey, student.final_grade_id!, JSON.stringify(input), details.trim()),
       ),
     onSuccess: async () => {
+      onDone?.(`Saved the change to ${student.person.full_name ?? 'the student'}’s grade.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       close();

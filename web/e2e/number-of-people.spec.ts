@@ -122,6 +122,7 @@ test('People carries no # of People tab', async ({ page }) => {
 
   await expect(page.getByRole('navigation', { name: 'People' }).getByRole('link')).toHaveText([
     'Add People',
+    'Edit People',
     /^No Leader Yet/,
     'Family Tree',
     'Absent 3+ Months',

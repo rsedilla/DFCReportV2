@@ -358,13 +358,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Admin alone, or across one Network, a Network Admin's (decision 0469). Its Accounts reads
   // carry that capability; its other reads keep their own guards.
   const administers = me.data !== undefined && holdsWide(me.data, 'accounts.manage');
+  // People opens on Add People, the form, for an account that may add a person, and on Edit
+  // People, the search, for one that may not (decision 0526).
+  const people: NavEntry = (me.data?.capabilities ?? []).some((grant) => grant.capability === 'people.create')
+    ? { ...PEOPLE, href: '/people/new' }
+    : PEOPLE;
   const links = me.isPending
     ? []
     : [
         ...(me.data?.screens === 'EQUIPPING'
           ? [REGISTRATION, ENROLLMENT, ENCOUNTER, FINAL_GRADES]
           : me.data?.screens === 'RECORDING'
-          ? [RECORD, PEOPLE, MY_CELL, SUYNL, ...(shows ? [TEACH] : [])]
+          ? [RECORD, people, MY_CELL, SUYNL, ...(shows ? [TEACH] : [])]
           : me.data?.screens === 'SENIOR_PASTOR'
             ? [
                 SENIOR_PASTOR_ITEMS.people,
@@ -378,13 +383,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ? [
                     RECORD,
                     REPORTS,
-                    PEOPLE,
+                    people,
                     CELLS,
                     shows ? SUYNL_AS_GROWTH : SUYNL_WITH_CLASSES,
                     CLASSES,
                   ]
-                : [RECORD, REPORTS, PEOPLE, CELLS, shows ? SUYNL_AS_GROWTH : SUYNL]
-              : [RECORD, REPORTS, PEOPLE, CELLS, GROWTH]),
+                : [RECORD, REPORTS, people, CELLS, shows ? SUYNL_AS_GROWTH : SUYNL]
+              : [RECORD, REPORTS, people, CELLS, GROWTH]),
         ...conquest,
         // The Admin's Equipping, after Conquest (decision 0499); a Registrar has its steps above.
         ...(me.data !== undefined &&

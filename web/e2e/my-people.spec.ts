@@ -26,7 +26,7 @@ test.describe('My People', () => {
     await page.goto('/people');
 
     const tabs = page.getByRole('navigation', { name: 'People' });
-    await expect(tabs.getByRole('link')).toHaveText(['Add People', 'My People']);
+    await expect(tabs.getByRole('link')).toHaveText(['Add People', 'Edit People', 'My People']);
     await tabs.getByRole('link', { name: 'My People' }).click();
     await expect(page).toHaveURL(/\/people\/mine$/);
 

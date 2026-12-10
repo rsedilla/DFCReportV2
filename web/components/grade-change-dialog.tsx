@@ -104,11 +104,14 @@ export function GradeChangeDialog({
   onClose,
   student,
   className,
+  onDone,
 }: {
   open: boolean;
   onClose: () => void;
   student: Student;
   className: string;
+  /** Told what was saved, to say it once the dialog has closed (decision 0525). */
+  onDone?: (done: string) => void;
 }) {
   const queryClient = useQueryClient();
   const lessons = student.changeable?.lessons ?? [];
@@ -155,6 +158,7 @@ export function GradeChangeDialog({
         ),
       ),
     onSuccess: async () => {
+      onDone?.(`Saved the change to ${student.person.full_name ?? 'the student'}’s grade.`);
       renewWriteKey();
       await queryClient.invalidateQueries({ queryKey: ['equipping'] });
       close();
